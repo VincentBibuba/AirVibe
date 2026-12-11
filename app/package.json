@@ -13,7 +13,7 @@
   },
   "license": "Apache-2.0",
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "26.6.11",
     "electron": "39.2.4",
     "electron-builder": "26.18.1",
     "typescript": "6.0.3"
