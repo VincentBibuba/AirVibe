@@ -33,7 +33,7 @@ jobs:
       - name: The macOS app (unsigned .dmg / .zip, arm64), started once against the engine (no key hook, no key press)
         run: bash tools/mac_app_smoke.sh "$RUNNER_TEMP/kv-data" 8779
       - name: Keep the app for this run only (no release)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: airvibe-macos-arm64
           path: |
