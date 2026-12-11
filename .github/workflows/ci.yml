@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Leak check (paths, addresses, tokens, private terms)
         env:
           LEAK_SALT: ${{ secrets.LEAK_SALT }}
@@ -29,7 +29,7 @@ jobs:
       run:
         working-directory: engine
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
       - name: Install (CPU only; Windows audio and GPU packages are skipped on Linux)
         run: |
@@ -43,7 +43,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: A copy of the tree for the container
         run: mkdir -p "$RUNNER_TEMP/vibe" && cp -a . "$RUNNER_TEMP/vibe"
       - name: install.sh in a container held to 8 GB of RAM and no swap, without a GPU, as an AI agent runs it
@@ -88,7 +88,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: install.ps1 under Windows PowerShell 5.1 (what users have)
         shell: pwsh
         run: |
