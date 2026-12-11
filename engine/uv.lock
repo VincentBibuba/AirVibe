@@ -144,6 +144,113 @@ wheels = [
 ]
 
 [[package]]
+name = "airvibe"
+version = "0.0.1"
+source = { editable = "." }
+dependencies = [
+    { name = "aec-audio-processing", marker = "sys_platform == 'win32'" },
+    { name = "anyio" },
+    { name = "huggingface-hub" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "onnxruntime" },
+    { name = "pydantic" },
+    { name = "rapidfuzz" },
+    { name = "soundfile" },
+    { name = "soxr" },
+]
+
+[package.optional-dependencies]
+api = [
+    { name = "fastapi" },
+    { name = "opentelemetry-api" },
+    { name = "uvicorn" },
+    { name = "websockets" },
+]
+audio = [
+    { name = "sounddevice", marker = "sys_platform != 'win32'" },
+]
+cpu = [
+    { name = "sherpa-onnx" },
+]
+funasr = [
+    { name = "funasr" },
+]
+gpu = [
+    { name = "faster-whisper" },
+    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32'" },
+    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32'" },
+]
+llm = [
+    { name = "anthropic" },
+    { name = "openai" },
+]
+qwen = [
+    { name = "qwen-asr" },
+]
+tts = [
+    { name = "edge-tts" },
+]
+whisper = [
+    { name = "faster-whisper" },
+]
+win = [
+    { name = "comtypes", marker = "sys_platform == 'win32'" },
+    { name = "mss" },
+    { name = "pillow" },
+    { name = "pyaudiowpatch", marker = "sys_platform == 'win32'" },
+    { name = "pynput" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aec-audio-processing", marker = "sys_platform == 'win32'", specifier = ">=1.0" },
+    { name = "anthropic", marker = "extra == 'llm'", specifier = ">=0.60" },
+    { name = "anyio", specifier = ">=4.4" },
+    { name = "comtypes", marker = "sys_platform == 'win32' and extra == 'win'", specifier = ">=1.4" },
+    { name = "edge-tts", marker = "extra == 'tts'", specifier = ">=7" },
+    { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
+    { name = "faster-whisper", marker = "extra == 'gpu'", specifier = ">=1.1,<2" },
+    { name = "faster-whisper", marker = "extra == 'whisper'", specifier = ">=1.1,<2" },
+    { name = "funasr", marker = "extra == 'funasr'", specifier = ">=1.4.29" },
+    { name = "huggingface-hub", specifier = ">=0.24" },
+    { name = "mss", marker = "extra == 'win'", specifier = ">=9" },
+    { name = "numpy", specifier = ">=1.26" },
+    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'" },
+    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = ">=9,<10" },
+    { name = "onnxruntime", specifier = ">=1.17" },
+    { name = "openai", marker = "extra == 'llm'", specifier = ">=1.90" },
+    { name = "opentelemetry-api", marker = "extra == 'api'", specifier = "<1.47" },
+    { name = "pillow", marker = "extra == 'win'", specifier = ">=10" },
+    { name = "pyaudiowpatch", marker = "sys_platform == 'win32' and extra == 'win'", specifier = ">=0.2.12" },
+    { name = "pydantic", specifier = ">=2.7" },
+    { name = "pynput", marker = "extra == 'win'", specifier = ">=1.7" },
+    { name = "qwen-asr", marker = "extra == 'qwen'", specifier = ">=0.0.6" },
+    { name = "rapidfuzz", specifier = ">=3.9" },
+    { name = "sherpa-onnx", marker = "extra == 'cpu'", specifier = ">=1.12" },
+    { name = "sounddevice", marker = "sys_platform != 'win32' and extra == 'audio'", specifier = ">=0.5" },
+    { name = "soundfile", specifier = ">=0.12" },
+    { name = "soxr", specifier = ">=0.4" },
+    { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.30" },
+    { name = "websockets", marker = "extra == 'api'", specifier = ">=13" },
+]
+provides-extras = ["win", "gpu", "whisper", "cpu", "qwen", "funasr", "llm", "api", "audio", "tts"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pytest", specifier = ">=8" },
+    { name = "pytest-asyncio", specifier = ">=0.24" },
+    { name = "ruff", specifier = ">=0.6" },
+]
+
+[[package]]
 name = "aliyun-python-sdk-core"
 version = "2.16.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1387,113 +1494,6 @@ wheels = [
 ]
 
 [[package]]
-name = "airvibe"
-version = "0.0.1"
-source = { editable = "." }
-dependencies = [
-    { name = "aec-audio-processing", marker = "sys_platform == 'win32'" },
-    { name = "anyio" },
-    { name = "huggingface-hub" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "onnxruntime" },
-    { name = "pydantic" },
-    { name = "rapidfuzz" },
-    { name = "soundfile" },
-    { name = "soxr" },
-]
-
-[package.optional-dependencies]
-api = [
-    { name = "fastapi" },
-    { name = "opentelemetry-api" },
-    { name = "uvicorn" },
-    { name = "websockets" },
-]
-audio = [
-    { name = "sounddevice", marker = "sys_platform != 'win32'" },
-]
-cpu = [
-    { name = "sherpa-onnx" },
-]
-funasr = [
-    { name = "funasr" },
-]
-gpu = [
-    { name = "faster-whisper" },
-    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32'" },
-    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32'" },
-]
-llm = [
-    { name = "anthropic" },
-    { name = "openai" },
-]
-qwen = [
-    { name = "qwen-asr" },
-]
-tts = [
-    { name = "edge-tts" },
-]
-whisper = [
-    { name = "faster-whisper" },
-]
-win = [
-    { name = "comtypes", marker = "sys_platform == 'win32'" },
-    { name = "mss" },
-    { name = "pillow" },
-    { name = "pyaudiowpatch", marker = "sys_platform == 'win32'" },
-    { name = "pynput" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aec-audio-processing", marker = "sys_platform == 'win32'", specifier = ">=1.0" },
-    { name = "anthropic", marker = "extra == 'llm'", specifier = ">=0.60" },
-    { name = "anyio", specifier = ">=4.4" },
-    { name = "comtypes", marker = "sys_platform == 'win32' and extra == 'win'", specifier = ">=1.4" },
-    { name = "edge-tts", marker = "extra == 'tts'", specifier = ">=7" },
-    { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115" },
-    { name = "faster-whisper", marker = "extra == 'gpu'", specifier = ">=1.1,<2" },
-    { name = "faster-whisper", marker = "extra == 'whisper'", specifier = ">=1.1,<2" },
-    { name = "funasr", marker = "extra == 'funasr'", specifier = ">=1.4.29" },
-    { name = "huggingface-hub", specifier = ">=0.24" },
-    { name = "mss", marker = "extra == 'win'", specifier = ">=9" },
-    { name = "numpy", specifier = ">=1.26" },
-    { name = "nvidia-cublas-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'" },
-    { name = "nvidia-cudnn-cu12", marker = "sys_platform == 'win32' and extra == 'gpu'", specifier = ">=9,<10" },
-    { name = "onnxruntime", specifier = ">=1.17" },
-    { name = "openai", marker = "extra == 'llm'", specifier = ">=1.90" },
-    { name = "opentelemetry-api", marker = "extra == 'api'", specifier = "<1.46" },
-    { name = "pillow", marker = "extra == 'win'", specifier = ">=10" },
-    { name = "pyaudiowpatch", marker = "sys_platform == 'win32' and extra == 'win'", specifier = ">=0.2.12" },
-    { name = "pydantic", specifier = ">=2.7" },
-    { name = "pynput", marker = "extra == 'win'", specifier = ">=1.7" },
-    { name = "qwen-asr", marker = "extra == 'qwen'", specifier = ">=0.0.6" },
-    { name = "rapidfuzz", specifier = ">=3.9" },
-    { name = "sherpa-onnx", marker = "extra == 'cpu'", specifier = ">=1.12" },
-    { name = "sounddevice", marker = "sys_platform != 'win32' and extra == 'audio'", specifier = ">=0.5" },
-    { name = "soundfile", specifier = ">=0.12" },
-    { name = "soxr", specifier = ">=0.4" },
-    { name = "uvicorn", marker = "extra == 'api'", specifier = ">=0.30" },
-    { name = "websockets", marker = "extra == 'api'", specifier = ">=13" },
-]
-provides-extras = ["win", "gpu", "whisper", "cpu", "qwen", "funasr", "llm", "api", "audio", "tts"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pytest", specifier = ">=8" },
-    { name = "pytest-asyncio", specifier = ">=0.24" },
-    { name = "ruff", specifier = ">=0.6" },
-]
-
-[[package]]
 name = "lazy-loader"
 version = "0.6"
 source = { registry = "https://pypi.org/simple" }
@@ -2285,14 +2285,14 @@ wheels = [
 
 [[package]]
 name = "opentelemetry-api"
-version = "1.45.3"
+version = "1.46.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c1/6f/232335085d0f5b1fd61fcbae1099a2d433ac4d0e5ab5f8423a1a9861a8d8/opentelemetry_api-1.45.3.tar.gz", hash = "sha256:3b8b2769fffe5118a310c93639da9c02cbbcfde488866c721b0e7bc0d67a4ab5", size = 73279, upload-time = "2026-12-01T09:38:28.314Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7d/b0/99de1d44362c8cafb4ea383f28274fd5af2c06ca538983c912e1f9a6ec67/opentelemetry_api-1.46.1.tar.gz", hash = "sha256:070965952c8c5c5fe4784b19c1a413aaa9d4f9e0651bc3cbac4aa8a74888acd9", size = 85301, upload-time = "2026-12-04T21:26:03.53Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/47/20/9cae605f31522831fdda12161c543b011295177d5179dcf48b3f3d89913c/opentelemetry_api-1.45.3-py3-none-any.whl", hash = "sha256:7b9fcabfdfda5167446caa86641f085915fc1eb7ea9cbd23038c861f6a3c02bf", size = 60336, upload-time = "2026-12-01T09:38:07.013Z" },
+    { url = "https://files.pythonhosted.org/packages/f1/f0/20152aa78eaed1f3546b5ab5694084370244c562f930f74c4ad8a31170dd/opentelemetry_api-1.46.1-py3-none-any.whl", hash = "sha256:d1250d198381c8e55dc42239e073a9c413cd4149281419971ab766f9e8e2e4b5", size = 65371, upload-time = "2026-12-04T21:25:41.64Z" },
 ]
 
 [[package]]

@@ -26,7 +26,7 @@ qwen = ["qwen-asr>=0.0.6"]  # [stt] engine = "qwen3_asr_gpu" (default); needs a 
 funasr = ["funasr>=1.4.29"]  # [stt] engine = "funasr_nano_gpu"; needs a CUDA PyTorch
 llm = ["anthropic>=0.60", "openai>=1.90"]
 # opentelemetry-api 1.46 (2026-12-04) breaks fastapi 0.165 telemetry (get_logger() TypeError on every request)
-api = ["fastapi>=0.115", "uvicorn>=0.30", "websockets>=13", "opentelemetry-api<1.46"]
+api = ["fastapi>=0.115", "uvicorn>=0.30", "websockets>=13", "opentelemetry-api<1.47"]
 audio = ["sounddevice>=0.5; sys_platform != 'win32'"]  # the microphone and the voice on macOS / Linux (kanpe.audio.mic)
 tts = ["edge-tts>=7"]  # the free neural voices of 播报 and conversation mode; without it Windows' own voices
 
