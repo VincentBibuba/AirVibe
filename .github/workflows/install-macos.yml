@@ -1,0 +1,42 @@
+name: install-macos
+# install.sh on macOS (Apple Silicon), the packaged app started once. Kept out of ci.yml. Runs only nightly and by
+# hand, never on a push or a pull request: GitHub's macOS runners are often not there, and each cancel alerted.
+on:
+  schedule:
+    - cron: "17 18 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install-macos:
+    # not blocking: GitHub's macOS arm64 runners are sometimes all taken and the job fails with 0 steps ("no hosted
+    # runner picked it up"), which is no fault of the change. The Windows and the 8 GB Linux install jobs (ci.yml)
+    # stay blocking; this one runs when the install path changes and nightly.
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.sh (Apple Silicon, CPU speech model, no agent)
+        run: bash install.sh --yes --engine auto --languages mixed --backend none --data-dir "$RUNNER_TEMP/kv-data" --port 8779 2>&1 | tee "$RUNNER_TEMP/install.log"
+      - name: The result line
+        if: always()
+        run: python3 tools/check_install_result.py "$RUNNER_TEMP/install.log" --os macos
+      - name: The microphone layer loads (PortAudio from the sounddevice wheel; a runner has no microphone)
+        run: engine/.venv/bin/python -c "import sounddevice as sd; print(sd.get_portaudio_version()); print(sd.query_devices())"
+      - name: The tests of the install path on macOS
+        working-directory: engine
+        run: |
+          export PATH="$HOME/.local/bin:$PATH" KANPE_NO_KEYHOOK=1
+          uv pip install --python .venv/bin/python pytest pytest-asyncio
+          .venv/bin/python -m pytest -q tests/test_selftest.py tests/test_install_scripts.py tests/test_doctor.py tests/test_stt_pure.py tests/test_mac_keys.py
+      - name: The macOS app (unsigned .dmg / .zip, arm64), started once against the engine (no key hook, no key press)
+        run: bash tools/mac_app_smoke.sh "$RUNNER_TEMP/kv-data" 8779
+      - name: Keep the app for this run only (no release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: airvibe-macos-arm64
+          path: |
+            app/dist/*.dmg
+            app/dist/*.zip
+          retention-days: 1

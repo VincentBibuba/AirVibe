@@ -1,0 +1,115 @@
+name: ci
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  leaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Leak check (paths, addresses, tokens, private terms)
+        env:
+          LEAK_SALT: ${{ secrets.LEAK_SALT }}
+        run: python3 tools/leak_check.py
+      - name: No real key or mouse input in tests and tools (allow-real-input marks an exception)
+        run: python3 tools/check_real_input.py
+      - name: README, PRIVACY and docs say the same in English, Chinese and Japanese
+        run: python3 tools/check_docs_i18n.py
+      - name: Every link in the docs points to a file and heading that exist
+        run: python3 tools/check_links.py
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install (CPU only; Windows audio and GPU packages are skipped on Linux)
+        run: |
+          uv venv --python 3.12
+          uv pip install -e ".[llm,api,cpu]" faster-whisper huggingface_hub pytest pytest-asyncio ruff
+      - name: Lint
+        run: .venv/bin/ruff check kanpe tests
+      - name: Test (Windows-only parts skip themselves)
+        run: .venv/bin/python -m pytest -q
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax
+        run: for f in $(git ls-files 'app/src/*.js' 'app/src/**/*.js'); do node --check "$f" || exit 1; done
+      - name: Undefined and unused names
+        run: npx --yes eslint@10.14.0 app/src
+      - name: Every $('id') exists in its window
+        run: python3 tools/check_dom_ids.py app/src
+      - name: Install the type checker (TypeScript, Node's and Electron's types; no Electron binary, no native builds)
+        working-directory: app
+        run: npm ci --ignore-scripts
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - name: Types (tsc checkJs over app/src, app/tsconfig.json and app/src/types.d.ts)
+        run: npx --prefix app tsc --noEmit -p app
+  # install.ps1 / install.sh exactly as an AI agent runs them (INSTALL_FOR_AI.md): no uv beforehand, --yes, the
+  # engine picked for the runner (a CPU model), no agent; the JSON line must say the engine answered /health
+  # and the bundled clip was transcribed
+  linux-8gb:
+    # an ordinary laptop's limits: 8 GB of RAM, no swap, no GPU. The installer must pick a small CPU engine
+    # for it and the engine with its model must stay within that tier's measured budget (kanpe.memguard.NEEDS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: A copy of the tree for the container
+        run: mkdir -p "$RUNNER_TEMP/vibe" && cp -a . "$RUNNER_TEMP/vibe"
+      - name: install.sh in a container held to 8 GB of RAM and no swap, without a GPU, as an AI agent runs it
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          docker run --rm --memory=8g --memory-swap=8g -v "$RUNNER_TEMP/vibe:/kanpe" -v "$RUNNER_TEMP/out:/out" \
+            -w /kanpe ubuntu:24.04 bash -c '
+              apt-get update -qq && apt-get install -y -qq curl ca-certificates libportaudio2 >/dev/null
+              bash install.sh --yes --engine auto --languages mixed --backend none --data-dir /out/kv-data \
+                --port 8779 > /out/install.log 2>&1
+              echo "install exit $?"; echo "cgroup memory.max $(cat /sys/fs/cgroup/memory.max)"'
+          cat "$RUNNER_TEMP/out/install.log"
+      - name: The result line, the tier, and the engine's peak RAM within the tier's budget
+        run: python3 tools/check_install_result.py "$RUNNER_TEMP/out/install.log" --os linux --max-ram-gb 8 --rss-budget
+  install-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.ps1 under Windows PowerShell 5.1 (what users have)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 --yes --engine auto --languages mixed --backend none --no-app --data-dir "$env:RUNNER_TEMP\测试 データ\kv-data" --port 8779 *>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\install.log"
+          exit $LASTEXITCODE
+      - name: The result line
+        if: always()
+        run: python tools/check_install_result.py "$env:RUNNER_TEMP\install.log" --os windows
+      - name: The launcher keeps the Chinese / Japanese data folder (UTF-8, chcp 65001; cmd.exe reads it back)
+        shell: pwsh
+        run: python tools/check_launcher.py AirVibe.cmd "$env:RUNNER_TEMP\测试 データ\kv-data"
+      - name: Installing again changes nothing and still passes
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 --yes --backend none --no-app --data-dir "$env:RUNNER_TEMP\测试 データ\kv-data" --port 8779 *>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP\install2.log"
+          exit $LASTEXITCODE
+      - name: Tests on Windows
+        shell: pwsh
+        working-directory: engine
+        run: |
+          $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+          uv pip install --python .venv\Scripts\python.exe pytest pytest-asyncio
+          $env:KANPE_NO_KEYHOOK = '1'
+          .venv\Scripts\python.exe -m pytest -q

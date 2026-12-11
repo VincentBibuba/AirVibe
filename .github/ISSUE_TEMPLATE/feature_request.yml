@@ -1,0 +1,17 @@
+name: Feature request
+description: An idea for AirVibe
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "AirVibe is a personal project, maintained on a best-effort basis: ideas are welcome, with no promise of when."
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do, and what gets in the way today
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work

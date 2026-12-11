@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://127.0.0.1:*; style-src 'self'; img-src 'self' data:">
+  <title>AirVibe settings</title>
+  <link rel="stylesheet" href="../shared/kanpe-controls.css">
+  <script src="../shared/kanpe-controls.js"></script>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>
+    <div class="top"><h1 id="title">AirVibe</h1><span id="where" class="muted"></span>
+    </div>
+    <input id="search" type="search" autocomplete="off" spellcheck="false">
+    <nav id="nav"></nav>
+  </header>
+  <main id="form"></main>
+  <p id="empty" class="muted" hidden></p>
+  <footer><span id="msg" class="muted" role="status"></span></footer>
+  <script src="../i18n/i18n.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

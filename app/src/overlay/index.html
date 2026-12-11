@@ -1,0 +1,62 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src ws://127.0.0.1:* http://127.0.0.1:*; style-src 'self'; script-src 'self'">
+  <title>AirVibe</title>
+  <link rel="stylesheet" href="../shared/kanpe-controls.css">
+  <script src="../shared/kanpe-controls.js"></script>
+  <link rel="stylesheet" href="overlay.css">
+</head>
+<body class="mode-vibe">
+  <!-- the panel's glass while it folds or unfolds (fold.js) -->
+  <div id="foldFrame" aria-hidden="true"></div>
+  <div id="panel">
+    <header id="bar">
+      <!-- click-through: while clicks pass through the overlay this dot is the only part that takes one -->
+      <button id="ctHandle" type="button" aria-label="click-through"></button>
+      <span id="ctTag" class="cttag"></span>
+      <span id="dot" class="dot" aria-hidden="true"></span>
+      <span id="status" class="status"></span>
+      <span id="miniPill" class="minipill"><span class="label">VIBE</span><span id="miniState" class="vstate"></span><span id="miniShots" class="shots" hidden></span></span>
+      <span class="spacer"></span>
+      <button id="btnVerbatim" type="button" aria-pressed="false"></button>
+      <button id="btnAnnounce" type="button" aria-pressed="false"></button>
+      <button id="btnTalkStop" type="button" hidden></button>
+      <button id="btnShot" type="button" aria-label="screenshot">&#x1F4F7;</button>
+      <button id="btnSettings" type="button" aria-label="settings">&#x2699;&#xFE0E;</button>
+      <button id="btnConsole" type="button" aria-label="console" title="Console (Ctrl+Alt+O)">&#x29C9;</button>
+      <!-- 缩小: folds the Vibe overlay into the pill, which stays until it is expanded (fold.js); minimize (—) hides it -->
+      <button id="btnFold" class="icon" type="button" aria-label="collapse"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 9.5h4v4M13.5 6.5h-4v-4M6.5 9.5 2 14M9.5 6.5 14 2"/></svg></button>
+      <button id="btnHide" type="button" aria-label="hide">&#x2015;</button>
+      <button id="btnExpand" class="icon" type="button" aria-label="expand"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9"/></svg></button>
+    </header>
+    <section id="miniBoard" class="miniboard"></section>
+    <section id="miniInfo" class="miniinfo empty"><div id="miniTask" class="mtask"></div></section>
+    <section id="vibe" class="vibe" hidden>
+      <div class="vhead"><span class="label">VIBE</span><span id="vState" class="vstate"></span><span id="vDir" class="vdir"></span></div>
+      <div id="vBoard" class="vboard"></div>
+      <div id="vUser" class="vuser"></div>
+      <div id="vTools" class="vtools"></div>
+      <div id="vText" class="vtext"></div>
+      <div id="vSession" class="vsession"></div>
+      <div id="vShots" class="vshots" hidden><span id="vShotsText"></span><button id="vShotsClear" type="button" aria-label="clear">&#x2715;</button></div>
+      <form id="vForm" class="vform"><input id="vInput" type="text" autocomplete="off"><button id="vMic" type="button"></button><button id="vAlways" type="button" aria-pressed="false"></button><button id="vTalk" type="button" aria-pressed="false"></button></form>
+    </section>
+    <div id="dictLive" class="dictlive" hidden></div>
+    <!-- how a screenshot went (the camera button, the screenshot key): also under the folded pill -->
+    <div id="shotNote" class="shotnote" role="status" hidden></div>
+    <!-- what waits on you: stays until it is answered (by voice or in Orca) or closed with × -->
+    <div id="asks" class="asks" hidden><span id="askText" class="atext"></span><button id="askMore" class="amore" type="button" hidden></button><button id="askClose" type="button" aria-label="close">&#x2715;</button></div>
+    <div id="error" class="error" hidden></div>
+    <div id="grip" class="grip" title="drag to resize" aria-hidden="true"></div>
+    <!-- the folded pill's corner grip: the same as the unfolded one; it sets the pill's width and the most height it takes -->
+    <div id="miniGrip" class="grip" title="drag to resize" aria-hidden="true"></div>
+  </div>
+  <script src="../i18n/i18n.js"></script>
+  <script src="board.js"></script>
+  <script src="fold.js"></script>
+  <script src="asks.js"></script>
+  <script src="overlay.js"></script>
+</body>
+</html>

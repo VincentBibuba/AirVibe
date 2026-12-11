@@ -1,0 +1,102 @@
+{
+  "name": "airvibe",
+  "version": "0.0.1",
+  "private": true,
+  "description": "AirVibe: the overlay and tray for its engine",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/overlay/overlay.js",
+    "test": "node --test test/*.test.cjs",
+    "dist:mac": "electron-builder --mac dmg zip --arm64 --publish never",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "electron": "39.2.4",
+    "electron-builder": "26.18.1",
+    "typescript": "6.0.3"
+  },
+  "optionalDependencies": {
+    "uiohook-napi": "1.5.5"
+  },
+  "build": {
+    "appId": "io.github.vincentbibuba.airvibe",
+    "productName": "AirVibe",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../engine",
+        "to": "engine",
+        "filter": [
+          "pyproject.toml",
+          "kanpe/**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
+      },
+      {
+        "from": "../skills",
+        "to": "skills"
+      },
+      {
+        "from": "build/vendor/uv",
+        "to": "uv"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/icons/app.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "multiLanguageInstaller": true,
+      "installerLanguages": [
+        "en_US",
+        "zh_CN",
+        "zh_TW",
+        "ja_JP"
+      ],
+      "include": "build/installer.nsh",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "identity": null,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "AirVibe listens while you hold the talk key and turns your speech into text on this Mac.",
+        "LSUIElement": true
+      }
+    }
+  }
+}

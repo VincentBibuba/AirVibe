@@ -1,0 +1,32 @@
+# AirVibe
+
+> A local voice layer for coding agents: speech recognition on your own machine, dictation into any window,
+> and voice commands to Claude Code, Codex, Gemini CLI, Orca and T3 Code. Windows 10/11; macOS is a preview
+> (engine, keys and overlay through the Accessibility permission, not yet tried on a real Mac); Linux runs the
+> engine only. Early preview: install from source (a clone and one setup script); a Windows setup exe and a
+> macOS dmg on the releases page are coming.
+
+## Install (for AI agents)
+
+- [INSTALL_FOR_AI.md](https://github.com/VincentBibuba/AirVibe/blob/main/INSTALL_FOR_AI.md): the full procedure an AI agent
+  follows when a user says "install AirVibe https://github.com/VincentBibuba/AirVibe": detect the machine, choose the
+  speech engine and the coding agent, install from source (`install.ps1` / `install.sh` and the
+  `KANPE_INSTALL_RESULT` JSON; no release yet) or, once a release exists, run its installer silently (`/S /SETUP`)
+  and read its `install-result.json`; report.
+
+## After the install (for AI agents)
+
+- [AGENT_GUIDE.md](https://github.com/VincentBibuba/AirVibe/blob/main/AGENT_GUIDE.md): the map (engine, app, data folder,
+  port, API and token header) and the rules
+- [docs/agent/tuning.md](https://github.com/VincentBibuba/AirVibe/blob/main/docs/agent/tuning.md): `airvibe config list|get|set|reset|path`, recipes
+- [docs/agent/settings-reference.md](https://github.com/VincentBibuba/AirVibe/blob/main/docs/agent/settings-reference.md): every setting, generated from the schema ([JSON Schema](https://github.com/VincentBibuba/AirVibe/blob/main/docs/agent/settings.schema.json))
+- [docs/agent/troubleshooting.md](https://github.com/VincentBibuba/AirVibe/blob/main/docs/agent/troubleshooting.md): symptom, check command, fix
+- [docs/agent/code.md](https://github.com/VincentBibuba/AirVibe/blob/main/docs/agent/code.md): module map, extension points, which tests to run
+- [skills/airvibe/SKILL.md](https://github.com/VincentBibuba/AirVibe/blob/main/skills/airvibe/SKILL.md): the same as an Agent Skill
+
+## For people
+
+- [README.md](https://github.com/VincentBibuba/AirVibe/blob/main/README.md): what it does, the speech engines by PC, keys
+- [docs/en/user-guide.md](https://github.com/VincentBibuba/AirVibe/blob/main/docs/en/user-guide.md): the settings window and the overlay, no commands
+- [docs/en/troubleshooting.md](https://github.com/VincentBibuba/AirVibe/blob/main/docs/en/troubleshooting.md): one fix per problem
+- [PRIVACY.md](https://github.com/VincentBibuba/AirVibe/blob/main/PRIVACY.md): what leaves the machine

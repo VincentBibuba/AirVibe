@@ -1,0 +1,57 @@
+[project]
+name = "airvibe"
+version = "0.0.1"
+description = "Voice layer for coding agents: local speech recognition, dictation into any window, voice commands to Claude Code, Codex, Gemini or Orca."
+requires-python = ">=3.11,<3.14"
+license = "Apache-2.0"
+authors = [{ name = "AirVibe contributors" }]
+dependencies = [
+  "numpy>=1.26",
+  "soundfile>=0.12",
+  "pydantic>=2.7",
+  "anyio>=4.4",
+  "soxr>=0.4",
+  "rapidfuzz>=3.9",
+  "aec-audio-processing>=1.0; sys_platform == 'win32'",
+  "onnxruntime>=1.17",  # the Silero VAD every engine's calls and dictation use (kanpe/assets/silero_vad_v6.onnx)
+  "huggingface_hub>=0.24",  # the speech model downloads (kanpe.models)
+]
+
+[project.optional-dependencies]
+win = ["pyaudiowpatch>=0.2.12; sys_platform == 'win32'", "pynput>=1.7", "mss>=9", "pillow>=10", "comtypes>=1.4; sys_platform == 'win32'"]
+gpu = ["faster-whisper>=1.1,<2", "nvidia-cublas-cu12; sys_platform == 'win32'", "nvidia-cudnn-cu12>=9,<10; sys_platform == 'win32'"]
+whisper = ["faster-whisper>=1.1,<2"]  # [stt] engine = "whisper" on the CPU (Whisper small); with CTranslate2 and PyAV, ~140 MB
+cpu = ["sherpa-onnx>=1.12"]
+qwen = ["qwen-asr>=0.0.6"]  # [stt] engine = "qwen3_asr_gpu" (default); needs a CUDA PyTorch (cu128 for RTX 50xx)
+funasr = ["funasr>=1.4.29"]  # [stt] engine = "funasr_nano_gpu"; needs a CUDA PyTorch
+llm = ["anthropic>=0.60", "openai>=1.90"]
+# opentelemetry-api 1.46 (2026-12-04) breaks fastapi 0.165 telemetry (get_logger() TypeError on every request)
+api = ["fastapi>=0.115", "uvicorn>=0.30", "websockets>=13", "opentelemetry-api<1.46"]
+audio = ["sounddevice>=0.5; sys_platform != 'win32'"]  # the microphone and the voice on macOS / Linux (kanpe.audio.mic)
+tts = ["edge-tts>=7"]  # the free neural voices of 播报 and conversation mode; without it Windows' own voices
+
+[project.scripts]
+airvibe = "kanpe.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["kanpe"]
+artifacts = ["kanpe/assets/*.flac", "kanpe/assets/*.onnx"]  # the selftest clip (*.flac is git-ignored elsewhere), the VAD
+
+[tool.ruff]
+line-length = 110
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+

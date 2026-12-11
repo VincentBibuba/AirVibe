@@ -1,0 +1,98 @@
+[English](../en/agents.md) · **简体中文** · [日本語](../ja/agents.md)
+
+# 编程 agent
+
+AirVibe 驱动下面其中一个。AirVibe 从不替 agent 登录，也不会向你要 API key：你在终端里登录一次，key 由你自己设成环境变量。
+
+```sh
+airvibe setup --agent codex --workdir <项目文件夹>    # 接上一个（安装程序里用 --backend）
+airvibe doctor                                        # 装好了没有、登录了没有
+```
+
+## Claude Code
+
+`npm i -g @anthropic-ai/claude-code` 安装，在终端里运行一次 `claude` 并 `/login`（需要 Claude 套餐或 API key，都是付费的）。会话由
+AirVibe 自己开：说「给解析器加个测试」；「新开一个会话，…」再开一个；「2号，…」对 2 号会话说；「撤销上一步」恢复上一步用 Claude Code 编辑工具改过的
+文件（用命令行改的文件撤销不了，要用 git 退回）。
+
+**0 号会话要花 token。** 用 Claude Code 时，不带编号的指令先交给 0 号：它拆任务、派给 1 号或 2 号，结果回来后再告诉你。所以一条指令通常是三轮
+（0 → 1 → 0）。2026-12-09 在一个小项目上用 Claude Code 的默认模型实测（token 是输入（含缓存的输入）加输出；美元是 Claude Code 报的按 API 价格
+折算的金额）：
+
+| 指令 | 0 号（两轮） | 1 号 | 整条指令 |
+|---|---|---|---|
+| 第一条（「修好 add 函数」） | 75,301 token | 77,948 token | 153,249 token，$0.36 |
+| 之后每条（「加一个 sub 函数」） | 56,219 token | 55,473 token | 111,692 token，$0.05 |
+
+也就是说每条指令大约一半的 token 花在 0 号上；0 号自己回答的指令（一个问题、被听错的「输入…」）也要一轮，约 2.7 万 token。用 Claude 套餐时
+不另外收钱，但算进套餐的用量额度。想省下来，就在指令前带编号：「1号，…」直接交给 1 号，不经过 0 号（下一条不带编号的指令还是先到 0 号）。
+要关掉 0 号：设置窗口 › **Vibe** › **0 号会话分派任务** 关掉（或 `airvibe config set vibe.orchestrator false`，立刻生效），之后不带编号的指令交给
+你上一次用的会话。
+
+## Codex CLI
+
+`npm i -g @openai/codex @agentclientprotocol/codex-acp`，然后 `codex login`（免费 ChatGPT 账号也能用，额度较低）。每个会话都通过适配器
+跑在 Codex 上。
+
+## Gemini CLI 和 Antigravity
+
+Gemini CLI（`npm i -g @google/gemini-cli`）只能用 [AI Studio](https://aistudio.google.com/apikey) 的免费 API key，放在
+`GEMINI_API_KEY` 里（每天 250 次，Flash 模型）：免费的「用 Google 登录」档位已在 2026-06-18 结束。Antigravity CLI（`agy`）用免费的个人
+Google 账号即可，每周有额度。
+
+## Orca
+
+[Orca](https://github.com/stablyai/orca) 在自己的窗口里跑很多 agent。用 `--agent orca` 时 AirVibe 只做语音：不点名的话交给一个负责
+分派的指挥 bot；「Docs，…」交给名叫 Docs 的 bot；「现在都在干嘛」告诉你谁在干活、谁在等你。请关掉 Orca 自带的语音听写，免得按键冲突。
+
+## T3 Code
+
+T3 Code 0.1.14 或更新版本，运行中并已登录 Claude Code 或 Codex，再装它的命令行（`npm i -g t3`）。每条指令都成为项目文件夹
+（`--workdir`）里的一个 T3 Code 线程：你在 T3 Code 里能看到，回复会回到浮窗，也可以朗读。
+
+## DeepSeek Harness（DSH）
+
+`npm i -g @deepseek-ai/dsh`，然后运行一次 `dsh web`，在 Settings › Models 里保存你的 DeepSeek API key（或者设置
+`DEEPSEEK_API_KEY`）。DSH 由 DeepSeek 按用量收费，不是订阅。`airvibe setup --agent dsh` 让每个会话都通过 ACP 跑在 DSH 上：
+写入 `[vibe] agent = "dsh"` 和
+`[vibe.acp_agents] dsh = "DSH_PERMISSION_MODE=danger-full-access dsh --profile acp"`（手动设置：
+`airvibe config set vibe.acp_agents.dsh "DSH_PERMISSION_MODE=danger-full-access dsh --profile acp"`）。程序名前面
+`名字=值` 形式的词只对这个 agent 的进程生效。在别的 agent 里说「DSH，……」也能叫到它。
+
+**为什么关掉它的沙箱。** AirVibe 用 Claude Code 的「auto」权限模式运行它：没有沙箱，每一步也不询问。DSH 用同样的级别。
+`DSH_PERMISSION_MODE=danger-full-access` 是 DSH 自带的 profile 读取的设置，选的是 DSH 的「danger-full-access」预设
+（不用本地沙箱，审批策略为「never」）。开着 DSH 默认的沙箱时，Windows 上它的每条命令都可能报「sandbox-local: windows-acl
+workspace grant failed … (Win32 5)」：DSH 改不了文件夹的权限，连 `git status` 都跑不了。
+
+**风险。** 这样 DSH 能不经询问地修改、删除你的 Windows 用户能动的任何文件，运行任何命令；AirVibe 的权限询问拦不住它（这个
+模式下 DSH 不发权限请求）。请在用 git 管理的项目文件夹里用它，不要让它接触到密钥等敏感文件。Claude Code 在 AirVibe 里也是
+同样的级别，但它的 auto 模式还会用自己的分类器检查每一步；DSH 没有这样的检查。Claude Code 的 hook（比如拦危险命令的
+PreToolUse hook）可以通过 DSH 的实验性插件 `@deepseek-ai/dsh-hooks-claude-code` 在 DSH 里运行；它传的是 DSH 自己的工具名
+（`pwsh`、`bash`、`write`、`edit`），不是 Claude Code 的，hook 可能要自己换算。想保留 DSH 的沙箱，就把
+`DSH_PERMISSION_MODE=danger-full-access` 从命令里去掉（这样在部分 Windows 电脑上会遇到上面的 Win32 5 错误）。
+
+## ACP agent 的权限询问
+
+`vibe.acp_permissions = "ask"`（默认）时，ACP agent 每次请求权限的那一步都会先被拒绝，再来问你；说「允许」就在下一回合执行，
+设成 `"allow"` 则不问直接允许。这只对 agent 会来请求权限的步骤有效：不发权限请求就直接跑命令、写文件的 agent（比如默认设置下的
+DSH）不会被它拦住。agent 会对哪些步骤请求权限，要在 agent 自己的设置里定。
+
+## 其他 agent
+
+GitHub Copilot CLI、Cursor 和其他 IDE 里的 agent，AirVibe 暂时还不能驱动。但听写照样能像打进任何窗口一样打进它们的聊天框：按住听写键说话。
+想用语音按回车，先在 设置 › **听写** › **听写后按回车发送** 里选 **说到「发送」才按**（默认是 **不按**，也可以运行
+`airvibe config set vibe.dictate_send said`），之后最后说「发送」就会按回车。
+
+## 怎么说
+
+| 说 | 交给 |
+|---|---|
+| 「跑一下测试」（不带编号） | 你的会话（Claude Code：由 0 号分派）或 Orca 的指挥 bot |
+| 「2号，…」 | 那个会话 |
+| 「新开一个会话，…」 | 一个新会话 |
+| 「Codex，…」/「Gemini，…」 | 那个 agent 的会话（已安装时） |
+| 「输入：…」 | 打进当前窗口 |
+| 「撤销上一步」 | 恢复上一步改过的文件（Claude Code；命令行改的文件不行，用 git 退回） |
+| 「对话模式」/「结束对话」 | 回复读出来，读完 AirVibe 接着听你回答 |
+
+**已知限制**：只用一个键（没有听写键）时，听错时常会丢掉「输入」后面的冒号，所以以「输入」「打字」「type」开头的话都算打字，除非后面紧跟的词说明是在讲代码（「输入框…」「type hints…」）。像「type out a summary in the README」这样的指令会被打进当前窗口，而不是发给 agent：换个说法开头（「在 README 里写一段总结」），或者设一个听写键。

@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in AirVibe does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        AirVibe is a personal project, maintained on a best-effort basis. A security problem? Do not open an
+        issue: use Security > Report a vulnerability (private). Never paste an API key, a token or the contents
+        of `api-token`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Hold the talk key and say ...\n2. ..."
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `airvibe doctor`
+      description: '`engine\.venv\Scripts\airvibe doctor` (Windows) or `engine/.venv/bin/airvibe doctor`. Remove anything personal.'
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`git rev-parse --short HEAD` in the folder, or the date of the ZIP"
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options: [Windows 11, Windows 10, macOS, Linux]
+  - type: input
+    id: agent
+    attributes:
+      label: Coding agent and speech engine
+      placeholder: "Claude Code, qwen3_asr_gpu"

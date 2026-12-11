@@ -1,0 +1,76 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src ws://127.0.0.1:* http://127.0.0.1:*; style-src 'self'; script-src 'self'">
+  <title>AirVibe Console</title>
+  <link rel="stylesheet" href="../shared/kanpe-controls.css">
+  <script src="../shared/kanpe-controls.js"></script>
+  <link rel="stylesheet" href="console.css">
+</head>
+<body class="tab-vibe">
+  <header id="top">
+    <span id="dot" class="dot" aria-hidden="true"></span>
+    <b class="brand">AirVibe</b><span class="muted brand-sub">Console</span>
+    <nav class="tabs" role="tablist">
+      <button id="tabVibe" type="button" role="tab" aria-selected="true"></button>
+    </nav>
+    <span class="spacer"></span>
+    <span id="where" class="muted mono"></span>
+    <span id="clock" class="mono muted"></span>
+    <button id="verbatimBtn" class="linkbtn verbatim" type="button" aria-pressed="false"></button>
+    <button id="vocabBtn" class="linkbtn" type="button"></button>
+    <button id="keysBtn" class="linkbtn" type="button"></button>
+  </header>
+  <div id="keys" class="keys" hidden></div>
+  <div id="vocab" class="keys vocab" hidden></div>
+
+  <!-- ===================== vibe ===================== -->
+  <main id="vibeView" class="view">
+    <section class="kpis" id="vKpis"></section>
+    <section class="vgrid">
+      <div class="col left">
+        <div class="card graph-card">
+          <div class="card-h"><span id="hGraph"></span><span id="graphHint" class="muted small"></span></div>
+          <svg id="graph" viewBox="0 0 400 250" preserveAspectRatio="xMidYMid meet" role="img"></svg>
+        </div>
+        <div class="card list-card">
+          <div class="card-h"><span id="hSessions"></span><span class="spacer"></span><span class="seg" id="sessTabs"></span></div>
+          <div id="sessions" class="sessions"></div>
+        </div>
+      </div>
+      <div class="col mid">
+        <div class="card detail-card">
+          <div class="card-h" id="detailHead"></div>
+          <div id="detail" class="detail"></div>
+          <form id="cmd" class="cmd" autocomplete="off">
+            <select id="cmdTarget"></select>
+            <input id="cmdText" type="text">
+            <button id="cmdGo" type="submit"></button>
+          </form>
+        </div>
+      </div>
+      <div class="col right">
+        <div class="card feed-card">
+          <div class="card-h"><span id="hFeed"></span></div>
+          <div id="feed" class="feed"></div>
+        </div>
+        <div class="card tools-card">
+          <div class="card-h"><span id="hTools"></span><span id="toolsTotal" class="muted small"></span></div>
+          <div id="tools" class="hbars"></div>
+        </div>
+      </div>
+    </section>
+    <section class="card gantt-card">
+      <div class="card-h"><span id="hGantt"></span><span class="spacer"></span>
+        <span class="seg" id="ganttRange"></span></div>
+      <svg id="gantt" role="img"></svg>
+    </section>
+  </main>
+
+
+  <div id="tip" class="tip" hidden></div>
+  <script src="../i18n/i18n.js"></script>
+  <script src="console.js"></script>
+</body>
+</html>

@@ -1,0 +1,607 @@
+import asyncio
+import sys
+from pathlib import Path
+
+import pytest
+
+from kanpe.vibe import VibeSettings
+from kanpe.vibe_hub import (
+    VibeHub,
+    first_sentence,
+    parse_command,
+    parse_dispatch,
+    parse_ui_command,
+    show_dispatch,
+    task_label,
+    wake_gate,
+)
+
+FAKE = [sys.executable, str(Path(__file__).with_name("fake_claude.py"))]
+
+
+@pytest.mark.parametrize("text,want", [
+    ("2号，跑一下测试", ("to", 2, "跑一下测试")),
+    ("二号 帮我看看日志", ("to", 2, "帮我看看日志")),
+    ("3番、テストを実行して", ("to", 3, "テストを実行して")),
+    ("Number two, run the tests", ("to", 2, "run the tests")),
+    ("session 4: check logs", ("to", 4, "check logs")),
+    ("新开一个会话，修一下多语言识别", ("new", None, "修一下多语言识别")),
+    ("新しいセッションを開いて、READMEを直して", ("new", None, "READMEを直して")),
+    ("Open a new session and fix the docs", ("new", None, "and fix the docs")),
+    ("帮我跑一下pytest", ("last", None, "帮我跑一下pytest")),
+    ("2021年的日志在哪里", ("last", None, "2021年的日志在哪里")),
+    # switching to a fresh session (the user's own wording that used to reach Claude Code instead)
+    ("切换到新的会话", ("new", None, "")),
+    ("换个新会话，看一下日志", ("new", None, "看一下日志")),
+    ("开个新会话", ("new", None, "")),
+    ("新会话 跑一下测试", ("new", None, "跑一下测试")),
+    ("新しいセッションに切り替えて", ("new", None, "")),
+    ("switch to a new session", ("new", None, "")),
+    ("new chat: fix the build", ("new", None, "fix the build")),
+    # as the speech model heard them on the real device (2026-12-11)
+    ("新绘画只回答两个字，收到", ("new", None, "只回答两个字，收到")),
+    ("新开一个会画，看一下日志", ("new", None, "看一下日志")),
+    ("News session, answer with just one word", ("new", None, "answer with just one word")),
+    ("新绘画工具的接口在哪", ("last", None, "新绘画工具的接口在哪")),
+    ("新绘画的配色改一下", ("last", None, "新绘画的配色改一下")),
+    ("news feed is broken", ("last", None, "news feed is broken")),
+    # going to a given session
+    ("切到2号", ("to", 2, "")),
+    ("回到三号会话，继续", ("to", 3, "继续")),
+    ("2番に切り替えて", ("to", 2, "")),
+    ("switch to session 2 and rerun it", ("to", 2, "and rerun it")),
+    # closing (giving up) a session
+    ("放弃当前会话", ("close", None, "")),
+    ("关掉2号", ("close", 2, "")),
+    ("放弃当前会话，帮我修一下README", ("close", None, "帮我修一下README")),
+    ("このセッションを閉じて", ("close", None, "")),
+    ("close this session", ("close", None, "")),
+    # ordinary sentences that must stay commands for the current session
+    ("去2021年的日志里找一下", ("last", None, "去2021年的日志里找一下")),
+    ("结束之后帮我跑测试", ("last", None, "结束之后帮我跑测试")),
+    ("新功能的测试写了吗", ("last", None, "新功能的测试写了吗")),
+])
+def test_parse_command(text, want):
+    assert parse_command(text) == want
+
+
+def test_first_sentence():
+    assert first_sentence("测试全部通过了。另外我还改了 README。") == "测试全部通过了。"
+    assert first_sentence("All 56 tests pass. I also updated the docs.") == "All 56 tests pass."
+
+
+async def test_two_sessions_are_routed_and_digests_spoken(tmp_path):
+    events, spoken = [], []
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), events.append, lang="zh", exe=FAKE,
+                  speak_fn=lambda text, lang: spoken.append(text))
+    hub.talk.announce = True  # 播报 on: the digests are read
+    assert await hub.command("帮我加一个测试") == 1
+    assert await hub.command("新开一个会话，改一下文档") == 2
+    assert await hub.command("1号，再跑一次") == 1
+    for _ in range(300):
+        if sum(e["type"] == "vibe_done" for e in events) >= 3:
+            break
+        await asyncio.sleep(0.02)
+    await hub.close()
+    done = [e for e in events if e["type"] == "vibe_done"]
+    assert sorted(e["agent"] for e in done) == [1, 1, 2]
+    assert any(e["agent"] == 2 and e["result"] == "Done: 改一下文档" for e in done)
+    assert spoken and all(s.startswith(("1号完成了", "2号完成了")) for s in spoken)
+    board = [e for e in events if e["type"] == "vibe_board"][-1]
+    assert {a["agent"] for a in board["agents"]} == {1, 2} and board["current"] == 1
+    # each session keeps a short label of its task; a bare follow-up ("再跑一次") does not replace it
+    assert {a["agent"]: a["task"] for a in board["agents"]} == {1: "帮我加一个测试", 2: "改一下文档"}
+    # when each finished: the overlay lists only the most recently finished sessions (overlay_done_max)
+    assert all(a["ended"] > 0 for a in board["agents"])
+
+
+async def test_screenshots_wait_for_the_next_command(tmp_path):
+    events = []
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), events.append, exe=FAKE)
+    hub.add_shot(b"\xff\xd8one")
+    hub.add_shot(b"\xff\xd8two")
+    assert [e["count"] for e in events if e["type"] == "vibe_shots"] == [1, 2]
+    # an overlay command or a bare switch does not take them
+    assert await hub.command("缩小浮窗") is None
+    assert await hub.command("切到2号") == 2
+    assert len(hub.shots) == 2
+    assert await hub.command("1号，这个报错怎么回事") == 1
+    assert hub.shots == []
+    # the next command goes without them
+    await hub.command("再看一下日志")
+    for _ in range(300):
+        if sum(e["type"] == "vibe_done" for e in events) >= 2:
+            break
+        await asyncio.sleep(0.02)
+    await hub.close()
+    done = [e["result"] for e in events if e["type"] == "vibe_done"]
+    assert done == ["Done: 这个报错怎么回事 [images: 2]", "Done: 再看一下日志"]
+    users = [e for e in events if e["type"] == "vibe_user"]
+    assert users[0]["images"] == 2 and "images" not in users[1]
+    assert [e["count"] for e in events if e["type"] == "vibe_shots"][-1] == 0
+
+
+def test_screenshots_keep_the_newest_few(tmp_path):
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), lambda ev: None, exe=FAKE)
+    for i in range(VibeHub.MAX_SHOTS + 2):
+        hub.add_shot(bytes([i]))
+    assert hub.shots == [bytes([i]) for i in range(2, VibeHub.MAX_SHOTS + 2)]
+    hub.clear_shots()
+    assert hub.shots == []
+
+
+def test_task_label():
+    assert task_label("然后增加一个词典。很多词都是语音识别有问题。") == "增加一个词典"
+    assert task_label("帮我弄一下Grafana的监控面板，那边好像有更新") == "帮我弄一下Grafana的监控面板，那边好像有更新"[:24] + "…"
+    assert task_label("Fix the build! Then run tests.") == "Fix the build"
+    assert task_label("  好了，继续。 ") == "继续"  # too short to replace a session's label
+
+
+def test_parallel_sessions_get_their_own_worktree_in_a_git_repo(tmp_path):
+    (tmp_path / ".git").mkdir()
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), lambda ev: None, exe=FAKE)
+    assert hub._agent(1).worktree == ""
+    assert hub._agent(2).worktree == "vibe-2"
+    assert hub.status[2]["worktree"] == "vibe-2"
+    plain = VibeHub(VibeSettings(workdir=str(tmp_path / "x"), worktrees=False), lambda ev: None, exe=FAKE)
+    assert plain._agent(2).worktree == ""
+
+
+def test_no_worktree_outside_git(tmp_path):
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), lambda ev: None, exe=FAKE)
+    assert hub._agent(2).worktree == ""
+
+
+@pytest.mark.parametrize("text, want", [
+    ("Claude，跑一下测试", "跑一下测试"),
+    ("hey Claude, run the tests", "run the tests"),
+    ("クロード、READMEを直して", "READMEを直して"),
+    ("嘿 克劳德 看一下日志", "看一下日志"),
+    ("2号，跑一下测试", "2号，跑一下测试"),        # a session address needs no wake word
+    ("new session fix the build", "new session fix the build"),
+    ("左边有人，小心", None),                      # talking to teammates
+    ("Cloudflare is down again", None),            # not the wake word "Cloud"
+    ("我想让 Claude 跑一下测试", "我想让跑一下测试"),     # wake word in the middle
+    ("帮我看一下日志，克劳德", "帮我看一下日志"),          # ... or at the end
+    ("then ask Claude to run the tests", "then ask to run the tests"),
+    ("Claude", ""),                                 # only the wake word: wake up and wait
+    ("克劳德。", ""),
+    ("the cloud bill went up", None),               # "Cloud" counts only at the start
+])
+def test_wake_gate(text, want):
+    from kanpe.vibe import DEFAULT_WAKE_WORDS
+
+    assert wake_gate(text, DEFAULT_WAKE_WORDS) == want
+
+
+def test_wake_gate_follow_up_and_disabled():
+    assert wake_gate("再跑一次", ["Claude"], recent=True) == "再跑一次"
+    assert wake_gate("再跑一次", []) == "再跑一次"
+
+
+async def test_give_up_a_session_open_a_new_one_and_go_back(tmp_path):
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), lambda ev: None, exe=FAKE)
+    hub._agent(1)
+    hub._agent(2)
+    hub.current = 2
+    await hub.command("放弃当前会话")
+    assert sorted(hub.agents) == [1] and hub.current == 1
+    await hub.command("切换到新的会话")
+    assert sorted(hub.agents) == [1, 2] and hub.current == 2
+    await hub.command("切到1号")
+    assert hub.current == 1
+    await hub.close()
+
+
+async def test_give_up_and_hand_the_rest_to_a_fresh_session(tmp_path, monkeypatch):
+    from kanpe.vibe import VibeAgent
+
+    sent = []
+
+    async def fake_send(self, text, images=None):
+        sent.append((self.worktree, text))
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), lambda ev: None, exe=FAKE)
+    await hub.command("看一下日志")  # session 1 is in use
+    await hub.command("放弃当前会话，帮我修一下README")
+    assert sorted(hub.agents) == [1] and hub.current == 1  # a fresh session 1
+    assert sent[-1][1] == "帮我修一下README"
+    await hub.close()
+
+
+@pytest.mark.parametrize("text,want", [
+    ("切换vibe模式", {"ui": "mode", "mode": "vibe"}),
+    ("切换外部模式。", {"ui": "mode", "mode": "vibe"}),  # how "vibe" is often heard
+    ("switch to vibe mode", {"ui": "mode", "mode": "vibe"}),
+    ("缩小浮窗", {"ui": "mini"}),
+    ("简单化浮窗", {"ui": "mini"}),
+    ("把浮窗缩小一下", {"ui": "mini"}),
+    ("缩小", {"ui": "mini"}),
+    ("minimize the overlay", {"ui": "mini"}),
+    ("展开浮窗", {"ui": "expand"}),
+    ("恢复浮窗", {"ui": "expand"}),
+    ("隐藏浮窗", {"ui": "hide"}),
+    ("显示浮窗", {"ui": "show"}),
+])
+def test_parse_ui_command(text, want):
+    assert parse_ui_command(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "简化一下",              # "simplify it": code work
+    "还原一下",              # "revert it"
+    "缩小这张图片",
+    "2号，缩小浮窗的代码写好了吗",
+    "Compact一下。",
+])
+def test_ui_command_leaves_other_commands_alone(text):
+    assert parse_ui_command(text) is None
+
+
+async def test_overlay_command_does_not_reach_a_session(tmp_path):
+    events = []
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), events.append, exe=FAKE)
+    assert await hub.command("切换vibe模式") is None
+    assert not hub.agents
+    assert events[0] == {"type": "vibe_ui", "text": "切换vibe模式", "ui": "mode", "mode": "vibe"}
+    await hub.close()
+
+
+# ---- session 0, the orchestrator ----
+
+@pytest.mark.parametrize("text,want", [
+    ("查看1号", ("view", 1, "")),
+    ("进入1号查看", ("view", 1, "")),
+    ("看看2号的执行过程", ("view", 2, "")),
+    ("查看一号的具体推理过程。", ("view", 1, "")),
+    ("看一下2号在干什么", ("view", 2, "")),
+    ("进入二号会话", ("view", 2, "")),
+    ("回到主控", ("view", 0, "")),
+    ("查看0号", ("view", 0, "")),
+    ("1番を見せて", ("view", 1, "")),
+    ("show session 2", ("view", 2, "")),
+    ("零号，你自己跑一下测试", ("to", 0, "你自己跑一下测试")),
+    ("0号，看一下日志", ("to", 0, "看一下日志")),
+    # a command that mentions a session stays a command
+    ("看一下1号的报错", ("last", None, "看一下1号的报错")),
+    ("查看1号改的代码有没有问题", ("last", None, "查看1号改的代码有没有问题")),
+])
+def test_parse_view_and_session_zero(text, want):
+    assert parse_command(text) == want
+
+
+def test_dispatch_blocks():
+    reply = '好的。\n<dispatch to="1">改 README 的安装步骤</dispatch>\n<dispatch to="2">\n补测试\n</dispatch>'
+    assert parse_dispatch(reply) == [(1, "改 README 的安装步骤"), (2, "补测试")]
+    assert show_dispatch(reply) == "好的。\n→ **1号**：改 README 的安装步骤\n→ **2号**：补测试"
+    # while streaming: an unfinished block already reads as an assignment, a half tag is hidden
+    assert show_dispatch('好的。<dispatch to="1">改 READ') == "好的。→ **1号**：改 READ"
+    assert show_dispatch("好的。<disp") == "好的。"
+    assert parse_dispatch('<dispatch to="1">改 READ') == []
+
+
+async def test_orchestrator_hands_out_work_and_gets_reports(tmp_path):
+    events = []
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), events.append, exe=FAKE)
+    # the fake Claude Code echoes the message, so session 0 "replies" with these dispatch blocks
+    cmd = '修两个地方 <dispatch to="1">改一下文档</dispatch><dispatch to="2">补一个测试</dispatch>'
+    assert await hub.command(cmd) == 0
+
+    def settled():
+        done = [e for e in events if e["type"] == "vibe_done"]
+        reports = [e for e in events if e["type"] == "vibe_user" and e["agent"] == 0 and e["text"].startswith("[report")]
+        got = sum(e["text"].count("[report from") for e in reports)
+        return got >= 2 and sum(e["agent"] == 0 for e in done) >= 1 + len(reports) and not hub.busy
+
+    for _ in range(500):
+        if settled():
+            break
+        await asyncio.sleep(0.02)
+    await hub.close()
+    done = [e for e in events if e["type"] == "vibe_done"]
+    assert {e["result"] for e in done if e["agent"] in (1, 2)} == {"Done: 改一下文档", "Done: 补一个测试"}
+    first = next(e for e in done if e["agent"] == 0)
+    assert "<dispatch" not in first["result"] and "→ **1号**：改一下文档" in first["result"]
+    assert "[status] #1 idle; #2 idle" in first["result"]  # session 0 is told what the workers are doing
+    reports = " ".join(e["text"] for e in events if e["type"] == "vibe_user" and e["agent"] == 0)
+    assert "[report from #1] (done) task: 改一下文档" in reports and "[report from #2] (done)" in reports
+    # the user stays on session 0 all along; the workers show on the board
+    boards = [e for e in events if e["type"] == "vibe_board"]
+    assert all(b["current"] == 0 for b in boards) and {a["agent"] for a in boards[-1]["agents"]} == {0, 1, 2}
+    assert all(a["queued"] == 0 and a["assigned"] == 0 for a in boards[-1]["agents"])  # nothing left over
+    # the console draws the hand-offs: who got which task, and who reported back
+    dispatches = [(e["from"], e["to"], e["task"], e["queued"]) for e in events if e["type"] == "vibe_dispatch"]
+    assert dispatches == [(0, 1, "改一下文档", False), (0, 2, "补一个测试", False)]
+    assert sorted((e["from"], e["ok"]) for e in events if e["type"] == "vibe_report") == [(1, True), (2, True)]
+
+
+async def test_view_changes_only_what_the_overlay_shows(tmp_path, monkeypatch):
+    from kanpe.vibe import VibeAgent
+
+    sent = []
+
+    async def fake_send(self, text, images=None):
+        sent.append((self.worktree, self.wrap(text) if self.wrap else text))
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), lambda ev: None, exe=FAKE)
+    assert hub.current == 0
+    assert await hub.command("进入1号查看") == 1 and hub.current == 1 and not sent
+    assert await hub.command("切到2号") == 2 and hub.current == 2 and not sent
+    # a command without a session goes to the orchestrator and the overlay follows it
+    assert await hub.command("再跑一次测试") == 0 and hub.current == 0
+    assert sent[-1][1].endswith("\n再跑一次测试") and "[do it yourself]" not in sent[-1][1]
+    # naming session 0 (or saying "do it yourself") makes it do the work itself
+    assert await hub.command("0号，看一下日志") == 0
+    assert "[do it yourself]" in sent[-1][1] and sent[-1][1].endswith("0号，看一下日志")
+    await hub.command("这个你自己来改")
+    assert "[do it yourself]" in sent[-1][1]
+    # addressing a worker still goes straight to it
+    assert await hub.command("2号，跑一下lint") == 2
+    assert sent[-1][1] == "跑一下lint"
+    await hub.close()
+
+
+async def test_a_busy_worker_queues_the_next_task(tmp_path, monkeypatch):
+    from kanpe.vibe import VibeAgent
+
+    sent = []
+
+    async def fake_send(self, text, images=None):
+        self.busy = True
+        sent.append(text)
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), lambda ev: None, exe=FAKE)
+    hub.REPORT_WAIT_S = 0
+    hub.assign(1, "第一件")
+    hub.assign(1, "第二件")
+    await asyncio.sleep(0.05)
+    assert sent == ["第一件"] and hub.queued[1] == ["第二件"]
+    hub.agents[1].busy = False
+    hub.agents[1].last_result = "第一件做完了"
+    hub._on_event(1, {"type": "vibe_done", "result": "第一件做完了", "ok": True})
+    await asyncio.sleep(0.05)
+    assert len(sent) == 3 and "第二件" in sent[1:]  # the next task starts, and the result goes to session 0
+    report = next(s for s in sent[1:] if s != "第二件")
+    assert "[report from #1] (done) task: 第一件" in report and "第一件做完了" in report
+    await hub.close()
+
+
+async def test_dispatch_survives_a_second_reply_from_a_stop_hook(tmp_path, monkeypatch):
+    from kanpe.vibe import VibeAgent
+
+    sent = []
+
+    async def fake_send(self, text, images=None):
+        self.busy = True
+        sent.append((self.worktree, text))
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    events = []
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), events.append, exe=FAKE)
+    orch = hub._agent(0)
+    # the blocks came in the first reply; a Stop hook asked for more and the final reply has none
+    orch.turn_text = 'OK\n<dispatch to="1">count files A</dispatch>\n<dispatch to="2">count files B</dispatch>\nsent out\n'
+    orch.last_result = "sent out"
+    hub._on_event(0, {"type": "vibe_done", "result": "sent out", "ok": True})
+    await asyncio.sleep(0.05)
+    assert sorted(t for _, t in sent) == ["count files A", "count files B"]
+    shown = next(e for e in events if e["type"] == "vibe_done")["result"]
+    assert shown.startswith("sent out") and "→ **1号**：count files A" in shown and "→ **2号**：count files B" in shown
+    await hub.close()
+
+
+async def test_subscription_limits_and_tokens_are_reported(tmp_path):
+    events = []
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), events.append, exe=FAKE)
+    await hub.command("run the tests")
+    for _ in range(300):
+        if any(e["type"] == "vibe_done" for e in events):
+            break
+        await asyncio.sleep(0.02)
+    await hub.close()
+    assert next(e for e in events if e["type"] == "vibe_session")["billing"] == "subscription"
+    limits = next(e for e in events if e["type"] == "vibe_limits")
+    assert limits["windows"]["seven_day"]["utilization"] == 0.89 and limits["windows"]["five_hour"]["resets_at"] == 1796209200
+    assert limits["agent"] == 1
+    assert next(e for e in events if e["type"] == "vibe_done")["tokens"] == 135
+
+
+async def test_near_the_usage_limit_one_worker_then_nothing_new(tmp_path, monkeypatch):
+    from kanpe.vibe import VibeAgent
+
+    sent, events = [], []
+
+    async def fake_send(self, text, images=None):
+        self.busy = True
+        sent.append((self.worktree, text))
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), events.append, exe=FAKE)
+    hub._on_event(0, {"type": "vibe_limits", "windows": {"five_hour": {"utilization": 0.2}, "seven_day": {"utilization": 0.92}}})
+    assert "[budget] plan usage seven-day at 92%" in hub._orch_message("做两件事")
+    hub.assign(1, "第一件")
+    await asyncio.sleep(0.05)
+    hub.assign(2, "第二件")  # tight: waits behind 1 instead of running in parallel
+    await asyncio.sleep(0.05)
+    assert [t for _, t in sent] == ["第一件"] and hub.queued.get(1) == ["第二件"] and not hub.queued.get(2)
+    hub._on_event(0, {"type": "vibe_limits", "windows": {"seven_day": {"utilization": 0.985}}})
+    assert "do not dispatch anything new" in hub._orch_message("再做一件")
+    hub.assign(2, "第三件")
+    await asyncio.sleep(0.05)
+    assert [t for _, t in sent] == ["第一件"] and "第三件" not in str(hub.queued)
+    assert any(e["type"] == "vibe_error" and "暂停派新活" in e["error"] for e in events)
+    await hub.close()
+
+
+async def test_a_worker_question_reaches_the_user_and_holds_the_report(tmp_path, monkeypatch):
+    from kanpe.vibe import VibeAgent
+
+    sent, events, msgs = [], [], []
+
+    async def fake_send(self, text, images=None):
+        self.busy = True
+        sent.append(text)
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), events.append, exe=FAKE, notify=lambda t: msgs.append(t) or True)
+    hub.REPORT_WAIT_S = 0
+    hub.assign(1, "给设置页加导出")
+    await asyncio.sleep(0.05)
+    w = hub.agents[1]
+    assert "[ask]" in w.system_prompt and "1号" in w.system_prompt
+    w.busy, w.last_result = False, "导出按钮做好了。\n[ask] 导出成 CSV 还是 Excel？ | CSV | Excel"
+    hub._on_event(1, {"type": "vibe_done", "result": w.last_result, "ok": True})
+    ask = next(e for e in events if e["type"] == "vibe_ask")
+    assert ask["question"] == "导出成 CSV 还是 Excel？" and ask["options"] == ["CSV", "Excel"] and ask["agent"] == 1
+    assert msgs == ["AirVibe · 1号在问：导出成 CSV 还是 Excel？（CSV / Excel）"]  # to the phone, once
+    assert not hub.reports and hub.assigned[1] == ["给设置页加导出"]  # not reported as done
+    assert hub.status[1]["asking"]
+    # the user answers "1号，CSV": the worker carries on, and its next result is the report
+    await hub.command("1号，CSV")
+    assert sent[-1] == "CSV" and "asking" not in hub.status[1]
+    w.busy, w.last_result = False, "改成 CSV 导出了，测试通过。"
+    hub._on_event(1, {"type": "vibe_done", "result": w.last_result, "ok": True})
+    await asyncio.sleep(0.05)
+    assert any("[report from #1] (done)" in s for s in sent)
+    await hub.close()
+
+
+async def test_permission_stops_are_told_but_the_task_still_reports(tmp_path):
+    events = []
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), events.append, exe=FAKE)
+    hub._agent(1)
+    hub._on_event(1, {"type": "vibe_done", "result": "没能删掉旧文件。", "ok": True, "denied": ["Bash: rm -rf build"]})
+    ask = next(e for e in events if e["type"] == "vibe_ask")
+    assert ask["kind"] == "permission" and "rm -rf build" in ask["text"]
+    assert "asking" not in hub.status[1]
+    await hub.close()
+
+
+def test_summary_for_a_phone_chat(tmp_path):
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), lambda ev: None, exe=FAKE)
+    hub._agent(0)
+    hub._agent(1)
+    hub._agent(2)
+    hub.status[0].update(state="idle", task="修 README 和补测试", summary="1号改完了，2号在问问题。", ok=True)
+    hub.status[1].update(state="working", task="补导出测试", tool="Bash: pytest -q")
+    hub.status[2].update(state="idle", task="给设置页加导出", asking="导出成 CSV 还是 Excel？")
+    hub.queued[1] = ["下一件"]
+    hub.usage = {"seven_day": 0.92, "five_hour": 0.16}
+    text = hub.summary()
+    assert text.splitlines() == [
+        "0号 主控：空闲 · 修 README 和补测试 · 1号改完了，2号在问问题。",
+        "1号：执行中 · 补导出测试 · › Bash: pytest -q · 排队 1",
+        "2号：等你回答：导出成 CSV 还是 Excel？ · 给设置页加导出",
+        "额度：5h 16% · 7d 92%",
+    ]
+
+
+def test_usage_warning_is_said_once_and_limits_can_be_off(tmp_path):
+    events, msgs = [], []
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path), budget_tight=0, budget_stop=0), events.append, exe=FAKE,
+                  notify=lambda t: msgs.append(t) or True)
+    for u in (0.85, 0.91, 0.95):
+        hub._on_event(0, {"type": "vibe_limits", "windows": {"seven_day": {"utilization": u}}})
+    warns = [e for e in events if e["type"] == "vibe_budget"]
+    assert len(warns) == 1 and warns[0]["pct"] == 0.91 and msgs == ["AirVibe · " + warns[0]["text"]]
+    assert "[budget]" not in hub._orch_message("x")  # warn only: nothing held back
+    hub._on_event(0, {"type": "vibe_limits", "windows": {"seven_day": {"utilization": 0.10}}})  # reset next week
+    hub._on_event(0, {"type": "vibe_limits", "windows": {"seven_day": {"utilization": 0.92}}})
+    assert len([e for e in events if e["type"] == "vibe_budget"]) == 2
+
+
+async def test_without_a_project_folder_the_agent_works_in_documents_and_is_told_once(tmp_path, monkeypatch):
+    """with no folder chosen the agent worked in the folder the engine started in (the installed app's
+    folder from the Start menu). It works in <Documents>/<app name> now, and the first command says so."""
+    import os
+
+    from kanpe import vibe
+    from kanpe.config import APP_DIR
+
+    monkeypatch.setattr(vibe, "_documents", lambda: tmp_path / "Documents")
+    monkeypatch.chdir(tmp_path)  # where the engine "started"
+    events = []
+    hub = VibeHub(VibeSettings(orchestrator=False), events.append, lang="zh", exe=FAKE)
+    await hub.command("新建一个文件 hello.txt")
+    await hub.command("再跑一次")
+    for _ in range(300):
+        if sum(e["type"] == "vibe_done" for e in events) >= 2:
+            break
+        await asyncio.sleep(0.02)
+    await hub.close()
+    folder = tmp_path / "Documents" / APP_DIR
+    assert folder.is_dir() and hub.settings.cwd == str(folder) != os.getcwd()
+    notes = [e for e in events if e["type"] == "vibe_talk_notice"]
+    assert len(notes) == 1 and notes[0]["code"] == "workdir" and str(folder) in notes[0]["text"]
+    assert notes[0]["text"].startswith("还没选项目文件夹")
+
+
+async def test_a_chosen_project_folder_is_used_without_a_note(tmp_path):
+    events = []
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), events.append, exe=FAKE)
+    await hub.command("跑一下测试")
+    await hub.close()
+    assert hub.settings.cwd == str(tmp_path)
+    assert not [e for e in events if e["type"] == "vibe_talk_notice"]
+
+
+def test_the_installed_app_and_windows_are_never_the_agents_folder(tmp_path, monkeypatch):
+    from kanpe import vibe
+
+    app = tmp_path / "AirVibe"
+    (app / "resources" / "engine").mkdir(parents=True)
+    monkeypatch.setattr(vibe, "_app_dirs", lambda: [app, tmp_path / "Windows"])
+    for chosen in (app, app / "resources" / "engine", tmp_path / "Windows" / "System32"):
+        s = VibeSettings(workdir=str(chosen))
+        assert vibe.unsafe_workdir(str(chosen)) and s.cwd == vibe.default_workdir()
+        assert str(chosen) in vibe.workdir_notice(s, "en") and "Pick another" in vibe.workdir_notice(s, "en")
+    ok = tmp_path / "my-project"
+    assert vibe.unsafe_workdir(str(ok)) == "" and VibeSettings(workdir=str(ok)).cwd == str(ok)
+    assert vibe.unsafe_workdir(str(tmp_path / "AirVibe-notes")) == ""  # a sibling with the same prefix is fine
+
+
+def test_an_installed_engine_knows_its_app_folder(monkeypatch, tmp_path):
+    from kanpe import vibe
+
+    fake = tmp_path / "prog" / "resources" / "engine" / "kanpe" / "vibe.py"
+    monkeypatch.setattr(vibe, "__file__", str(fake))
+    assert tmp_path / "prog" in [d for d in vibe._app_dirs()]
+
+
+@pytest.mark.parametrize("reply", ["Not logged in · Please run /login",
+                                   "Failed to authenticate: OAuth session expired and could not be refreshed"])
+@pytest.mark.parametrize(("lang", "words"), [("zh", "设置里换一个 Agent"), ("ja", "別の Agent"), ("en", "another agent")])
+async def test_claude_code_not_signed_in_is_a_failure_told_in_the_ui_language(tmp_path, reply, lang, words):
+    events = []
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), events.append, exe=FAKE, lang=lang)
+    hub._agent(0).last_result = reply
+    hub._on_event(0, {"type": "vibe_done", "result": reply, "ok": True})
+    done = next(e for e in events if e["type"] == "vibe_done")
+    assert done["ok"] is False and "/login" in done["result"] and words in done["result"] and reply in done["result"]
+    assert hub.status[0]["ok"] is False and hub.agents[0].last_result == done["result"]
+    await hub.close()
+
+
+def test_sign_in_errors_are_api_errors_but_a_reply_about_logins_is_not():
+    from kanpe.llm.types import api_error, sign_in_error
+
+    assert sign_in_error("Not logged in · Please run /login") and api_error("Not logged in · Please run /login")
+    assert sign_in_error("Failed to authenticate: OAuth session expired and could not be refreshed")
+    assert not sign_in_error("I added a /login route and a test for the login form.")
+    assert not sign_in_error("Not logged in users now see a sign-in button. " * 20)
+
+
+async def test_a_question_and_a_refused_step_in_one_turn_both_reach_the_user(tmp_path):
+    events = []
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), events.append, exe=FAKE, lang="zh")
+    hub._agent(1).last_result = "要先推送吗？\n[ask] 推送到哪个分支？ | main | dev"
+    hub._on_event(1, {"type": "vibe_done", "result": hub.agents[1].last_result, "ok": True,
+                      "denied": ["git push origin main"]})
+    asks = [e for e in events if e["type"] == "vibe_ask"]
+    assert len(asks) == 1 and asks[0]["kind"] == "question" and asks[0]["denied"] == ["git push origin main"]
+    assert "推送到哪个分支？" in asks[0]["text"] and "被权限拦下：git push origin main" in asks[0]["text"]
+    assert hub.status[1]["asking"] == "推送到哪个分支？"
+    await hub.close()

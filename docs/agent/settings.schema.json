@@ -1,0 +1,667 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "AirVibe settings.json",
+ "description": "Generated from kanpe.settings.schema(); `airvibe config set` validates the same way.",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "languages": {
+   "type": "array",
+   "items": {
+    "enum": [
+     "zh",
+     "zh-Hant",
+     "ja",
+     "en",
+     "ko",
+     "es",
+     "fr",
+     "de",
+     "pt",
+     "ru",
+     "ar",
+     "hi",
+     "id",
+     "vi",
+     "th",
+     "it",
+     "tr"
+    ]
+   },
+   "minItems": 1,
+   "uniqueItems": true,
+   "title": "Your languages",
+   "description": "The languages you speak and read: speech recognition decides among these only (one = always that one; switching between several still works); the language below is picked from them",
+   "x-group": "general",
+   "x-restart": false
+  },
+  "ui_lang": {
+   "enum": [
+    "zh",
+    "zh-Hant",
+    "ja",
+    "en",
+    "ko",
+    "es",
+    "fr",
+    "de",
+    "pt",
+    "ru",
+    "ar",
+    "hi",
+    "id",
+    "vi",
+    "th",
+    "it",
+    "tr"
+   ],
+   "title": "Language",
+   "description": "The language AirVibe speaks and writes notices in, one of your languages; this window follows it (zh, ja, en only)",
+   "x-group": "general",
+   "x-restart": false
+  },
+  "overlay.click_through": {
+   "type": "boolean",
+   "default": false,
+   "title": "Click-through mode",
+   "description": "On now or not. Follows the overlay's dot, the tray and Ctrl+Alt+M both ways; switched on by hand it stays on after a restart (the dot still takes a click and switches it off)",
+   "x-group": "general",
+   "x-restart": false
+  },
+  "overlay.click_through_apps": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "default": [],
+   "title": "Programs that switch click-through on",
+   "description": "While one of these is in front, full screen or not, clicks pass through the overlay; off again when it leaves. Switched off by hand, it stays off until that program has left the front. Names without .exe",
+   "x-group": "general",
+   "x-restart": false
+  },
+  "overlay.opacity": {
+   "type": "integer",
+   "minimum": 30,
+   "maximum": 100,
+   "default": 88,
+   "title": "Overlay opacity",
+   "description": "How solid the overlay’s dark background is: lower shows more of the window behind. Only the background changes; text, icons and borders stay solid (below 60% the text gets a soft shadow). The overlay follows while you drag",
+   "x-group": "general",
+   "x-restart": false
+  },
+  "overlay.text_scale": {
+   "type": "integer",
+   "minimum": 85,
+   "maximum": 130,
+   "default": 100,
+   "title": "Overlay text size",
+   "description": "The size of every text on the overlay; 100% = the size it always had. The overlay follows while you drag",
+   "x-group": "general",
+   "x-restart": false
+  },
+  "vibe.permission_mode": {
+   "enum": [
+    "auto",
+    "acceptEdits",
+    "manual",
+    "plan"
+   ],
+   "default": "auto",
+   "title": "Permission mode",
+   "description": "Whether the agent asks before it edits files or runs commands (also in the tray)",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "vibe.workdir": {
+   "type": "string",
+   "default": "",
+   "title": "Working folder",
+   "description": "The project the agent works in; empty = Documents\\AirVibe (made on first use)",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "vibe.model": {
+   "type": "string",
+   "default": "",
+   "title": "Model for Claude Code",
+   "description": "Empty = Claude Code's default",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "vibe.wake_words": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "default": [
+    "Claude",
+    "Cloud",
+    "克劳德",
+    "克劳迪",
+    "クロード"
+   ],
+   "title": "Wake words",
+   "description": "With the microphone always on, only speech that starts with one is a command; empty = everything is",
+   "x-group": "vibe",
+   "x-restart": true
+  },
+  "vibe.wake_window_s": {
+   "type": "number",
+   "default": 10.0,
+   "title": "Seconds awake",
+   "description": "After the wake word alone, or after a command, this long needs no wake word",
+   "x-group": "vibe",
+   "x-restart": true
+  },
+  "vibe.hotwords": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "default": [],
+   "title": "Hotwords for commands",
+   "description": "Your project and tool names, to recognise them",
+   "x-group": "vibe",
+   "x-restart": true
+  },
+  "vibe.overlay_done_max": {
+   "type": "integer",
+   "minimum": 0,
+   "default": 3,
+   "title": "Finished items on the overlay",
+   "description": "How many finished ones the overlay's Vibe list shows (0 = none; working and waiting ones always show)",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "overlay.fold_after_s": {
+   "enum": [
+    30,
+    60,
+    120,
+    300,
+    0
+   ],
+   "default": 60,
+   "title": "Fold the overlay after",
+   "description": "In Vibe, the overlay folds into a small pill after this long without input; it opens when something needs you, or with ⤢",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "overlay.mini_width": {
+   "type": "integer",
+   "minimum": 280,
+   "maximum": 1600,
+   "default": 480,
+   "title": "Folded pill width",
+   "description": "How wide the folded Vibe pill is; wider shows more of each session's name. You can also drag the pill's left or right edge",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "overlay.mini_height": {
+   "type": "integer",
+   "minimum": 100,
+   "maximum": 1200,
+   "default": 360,
+   "title": "Folded pill height",
+   "description": "The most height the folded pill takes; with many sessions it scrolls inside. You can also drag its bottom edge",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "vibe.worktrees": {
+   "type": "boolean",
+   "default": true,
+   "title": "A worktree per parallel session",
+   "description": "In a git repository sessions 2, 3... each work in their own git worktree",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "vibe.orchestrator": {
+   "type": "boolean",
+   "default": true,
+   "title": "Session 0 hands out work",
+   "description": "A command that names no session goes to session 0, which gives it to 1 and 2 (with Orca: the Hub bot)",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "vibe.keep_audio": {
+   "type": "boolean",
+   "default": false,
+   "title": "Keep command audio",
+   "description": "Each command's audio and text in the data folder's vibe_audio (local, to check recognition)",
+   "x-group": "vibe",
+   "x-restart": true
+  },
+  "vibe.dictate_verbatim": {
+   "type": "boolean",
+   "default": false,
+   "title": "Verbatim (no cleanup)",
+   "description": "Every dictation is typed exactly as heard, no AI clean-up (also on the overlay, the console and the tray)",
+   "x-group": "dictate",
+   "x-restart": false
+  },
+  "vibe.dictate_polish": {
+   "type": "boolean",
+   "default": true,
+   "title": "Clean up with AI before typing",
+   "description": "The fast model removes fillers and adds punctuation first",
+   "x-group": "dictate",
+   "x-restart": true
+  },
+  "vibe.dictate_stream": {
+   "type": "boolean",
+   "default": true,
+   "title": "Live text while talking",
+   "description": "What is recognised so far shows under the overlay",
+   "x-group": "dictate",
+   "x-restart": true
+  },
+  "vibe.dictate_rewrite": {
+   "type": "boolean",
+   "default": true,
+   "title": "Selected text + speech = rewrite",
+   "description": "With text selected, what you say is an instruction to change it (Esc cancels)",
+   "x-group": "dictate",
+   "x-restart": true
+  },
+  "vibe.dictate_learn": {
+   "type": "boolean",
+   "default": true,
+   "title": "Learn the words you correct",
+   "description": "The field is read again a few seconds after typing (never password fields)",
+   "x-group": "dictate",
+   "x-restart": true
+  },
+  "vibe.dictate_send": {
+   "enum": [
+    "off",
+    "said",
+    "always"
+   ],
+   "default": "off",
+   "title": "Press Enter after dictating",
+   "description": "For input fields that send on Enter",
+   "x-group": "dictate",
+   "x-restart": true
+  },
+  "vibe.dictate_context": {
+   "type": "boolean",
+   "default": true,
+   "title": "Use the text around the cursor",
+   "description": "The clean-up sees the app, the window title and the text near the cursor",
+   "x-group": "dictate",
+   "x-restart": true
+  },
+  "vibe.announce": {
+   "type": "boolean",
+   "default": false,
+   "title": "Voice announcements",
+   "description": "Finished work and questions waiting for you are read out, one at a time (also the overlay's button, the tray, or \"announcements on / off\")",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.ask_sound": {
+   "type": "string",
+   "default": "",
+   "title": "Ask sound file",
+   "description": "With announcements off, one sound when a chat or bot starts waiting; path to a .wav / .mp3, empty = built-in",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.ask_volume": {
+   "type": "number",
+   "default": 0.6,
+   "title": "Ask sound volume",
+   "description": "0–1, 0 = none",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.quiet_hours": {
+   "type": "boolean",
+   "default": false,
+   "title": "Quiet hours",
+   "description": "Every day, by this computer's clock",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.quiet_start": {
+   "type": "string",
+   "default": "00:00",
+   "title": "Start",
+   "description": "Later than the end crosses midnight (23:00 to 07:00)",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.quiet_end": {
+   "type": "string",
+   "default": "09:00",
+   "title": "End",
+   "description": "Sound comes back at this time",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.talk": {
+   "type": "boolean",
+   "default": false,
+   "title": "Conversation mode on at start",
+   "description": "AirVibe starts with conversation mode on",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.talk_tts": {
+   "enum": [
+    "edge",
+    "auto",
+    "windows"
+   ],
+   "default": "edge",
+   "title": "Voice",
+   "description": "For conversation mode and announcements",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.talk_rate": {
+   "type": "number",
+   "default": 1.5,
+   "title": "Speaking speed",
+   "description": "1 = normal, 1.5 = 1.5x (0.5–3)",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.talk_barge_voice": {
+   "type": "boolean",
+   "default": false,
+   "title": "Speaking stops the voice",
+   "description": "Use a headset: on speakers it hears itself",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.talk_max_chars": {
+   "type": "integer",
+   "minimum": 0,
+   "default": 300,
+   "title": "Read at most this many characters",
+   "description": "The rest of a long reply is on screen",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.talk_listen_s": {
+   "type": "number",
+   "default": 8.0,
+   "title": "Seconds to wait for you",
+   "description": "After reading, how long conversation mode listens (0 = not at all)",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.notify_cmd": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "default": [],
+   "title": "Command for a phone message when away",
+   "description": "Run when work ends while you are away; {text} is the message, e.g. ntfy, publish, my-topic, {text}; empty = none",
+   "x-group": "notify",
+   "x-restart": true
+  },
+  "vibe.notify_away_s": {
+   "type": "number",
+   "default": 300.0,
+   "title": "Seconds idle = away",
+   "description": "No keyboard or mouse input for this long (0 = always send)",
+   "x-group": "notify",
+   "x-restart": true
+  },
+  "stt.engine": {
+   "enum": [
+    "qwen3_asr_gpu",
+    "funasr_nano_gpu",
+    "whisper",
+    "funasr_nano",
+    "sense_voice"
+   ],
+   "default": "qwen3_asr_gpu",
+   "title": "Speech engine",
+   "description": "Only the selected one is loaded. Qwen3 / Fun-ASR need PyTorch with CUDA and their package; without them Whisper is used",
+   "x-group": "models",
+   "x-restart": true
+  },
+  "stt.model": {
+   "type": "string",
+   "default": "large-v3-turbo",
+   "title": "Speech model",
+   "description": "Usually leave as is: Whisper uses large-v3-turbo, the others their own default",
+   "x-group": "models",
+   "x-restart": true
+  },
+  "stt.hotwords": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "default": [],
+   "title": "Recognition hotwords",
+   "description": "Names, companies, terms, to recognise them",
+   "x-group": "models",
+   "x-restart": false
+  },
+  "preload_stt": {
+   "type": "boolean",
+   "default": true,
+   "title": "Load the speech model at start",
+   "description": "The first words are faster; uses GPU memory while running",
+   "x-group": "models",
+   "x-restart": true
+  },
+  "roles.fast.provider": {
+   "enum": [
+    "anthropic",
+    "claude_code",
+    "deepseek",
+    "gemini",
+    "groq",
+    "ollama",
+    "openai",
+    "openrouter"
+   ],
+   "default": "",
+   "title": "Fast model: provider",
+   "description": "Cleans up dictation and rewrites a selection; claude_code = your own Claude subscription",
+   "x-group": "models",
+   "x-restart": false
+  },
+  "roles.fast.model": {
+   "type": "string",
+   "default": "",
+   "title": "Fast model: name",
+   "description": "e.g. claude-haiku-5-5",
+   "x-group": "models",
+   "x-restart": false
+  },
+  "polish_cap_usd": {
+   "type": "number",
+   "default": 1.0,
+   "title": "AI cleanup cost cap (USD)",
+   "description": "With API billing: once dictation cleanup has cost this much since AirVibe started, the words are typed as heard without a model; a restart of AirVibe resets it",
+   "x-group": "models",
+   "x-restart": false
+  },
+  "vibe.driver": {
+   "enum": [
+    "kanpe",
+    "orca"
+   ],
+   "default": "kanpe",
+   "title": "Who runs the sessions",
+   "description": "AirVibe starts Claude Code itself; orca = sessions are Orca chats and bots, AirVibe is the voice layer",
+   "x-group": "advanced",
+   "x-restart": true
+  },
+  "vibe.orca_hub": {
+   "type": "string",
+   "default": "",
+   "title": "Orca Hub bot",
+   "description": "With Orca: the bot that takes commands naming no session",
+   "x-group": "advanced",
+   "x-restart": true
+  },
+  "vibe.orca_cli": {
+   "type": "string",
+   "default": "",
+   "title": "Path to orca.exe",
+   "description": "Empty = found on its own",
+   "x-group": "advanced",
+   "x-restart": true
+  },
+  "vibe.orca_poll_s": {
+   "type": "number",
+   "default": 5.0,
+   "title": "Seconds between checks for a waiting chat",
+   "description": "With Orca (0 = never)",
+   "x-group": "advanced",
+   "x-restart": true
+  },
+  "vibe.agent": {
+   "type": "string",
+   "default": "",
+   "title": "Agent for new sessions",
+   "description": "Empty = Claude Code; the name of an ACP agent (codex, gemini...) runs every new session on it",
+   "x-group": "advanced",
+   "x-restart": false
+  },
+  "vibe.acp_agents": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string"
+   },
+   "default": {},
+   "title": "Other agents (ACP)",
+   "description": "One per line: name = the command that starts it over ACP, e.g. dsh = dsh --profile acp. The name is what you set as the agent and say in commands",
+   "x-group": "advanced",
+   "x-restart": true
+  },
+  "vibe.acp_fallback": {
+   "type": "string",
+   "default": "",
+   "title": "Agent when the plan runs low",
+   "description": "At the warning level the work moves to this ACP agent; empty = off",
+   "x-group": "advanced",
+   "x-restart": false
+  },
+  "vibe.acp_permissions": {
+   "enum": [
+    "ask",
+    "allow"
+   ],
+   "default": "ask",
+   "title": "An ACP agent asks permission",
+   "description": "Refuse and ask you, or allow once",
+   "x-group": "advanced",
+   "x-restart": false
+  },
+  "vibe.budget_warn": {
+   "type": "number",
+   "default": 0.9,
+   "title": "Usage warning level",
+   "description": "Plan usage at which you are told once (0–1, 0 = never)",
+   "x-group": "advanced",
+   "x-restart": false
+  },
+  "vibe.budget_tight": {
+   "type": "number",
+   "default": 0.9,
+   "title": "Usage level for one task at a time",
+   "description": "From here session 0 hands out one task at a time (0 = off)",
+   "x-group": "advanced",
+   "x-restart": false
+  },
+  "vibe.budget_stop": {
+   "type": "number",
+   "default": 0.98,
+   "title": "Usage level to stop",
+   "description": "From here no new work is handed out (0 = off)",
+   "x-group": "advanced",
+   "x-restart": false
+  },
+  "vibe.max_listen_s": {
+   "type": "number",
+   "default": 30.0,
+   "title": "Longest listen",
+   "description": "Safety stop of hold-to-talk (seconds)",
+   "x-group": "advanced",
+   "x-restart": false
+  },
+  "vibe.silence_stop_s": {
+   "type": "number",
+   "default": 1.5,
+   "title": "Silence that ends a command",
+   "description": "Seconds of silence after you started speaking",
+   "x-group": "advanced",
+   "x-restart": false
+  },
+  "vibe.dictate_learn_after_s": {
+   "type": "number",
+   "default": 8.0,
+   "title": "Learning: seconds before reading again",
+   "description": "Time for you to correct the text",
+   "x-group": "advanced",
+   "x-restart": true
+  },
+  "vibe.dictate_learn_repeat": {
+   "type": "integer",
+   "minimum": 0,
+   "default": 2,
+   "title": "Learning: corrections needed",
+   "description": "A correction is kept once you made it this many times",
+   "x-group": "advanced",
+   "x-restart": true
+  },
+  "vibe.vocab_file": {
+   "type": "string",
+   "default": "",
+   "title": "Vocabulary file",
+   "description": "Where learned words live; empty = vocabulary.json in the data folder",
+   "x-group": "advanced",
+   "x-restart": true
+  },
+  "hotkeys.shot": {
+   "type": "string",
+   "default": "Ctrl+F12",
+   "title": "Screenshot key",
+   "description": "Same as the 📷 button on the overlay: the screen under the mouse goes with the next command. A combination such as Ctrl+F12; the app takes this key for itself, so not F12 alone (Chrome DevTools); empty = off",
+   "x-group": "hotkeys",
+   "x-restart": false
+  },
+  "vibe.ptt_key": {
+   "type": "string",
+   "default": "shift_r",
+   "title": "Hold-to-talk key",
+   "description": "Hold this key alone to say a command (Vibe), let go to send it. One key name: shift_r, f14, pause...; empty = off",
+   "x-group": "hotkeys",
+   "x-restart": false
+  },
+  "vibe.dictate_key": {
+   "type": "string",
+   "default": "",
+   "title": "Hold-to-dictate key",
+   "description": "Hold and talk; on release the text is typed at the cursor. One key name, e.g. alt_r, f13; empty = no dictation key",
+   "x-group": "hotkeys",
+   "x-restart": false
+  },
+  "vibe.dictate_raw_key": {
+   "type": "string",
+   "default": "",
+   "title": "Verbatim dictation key",
+   "description": "Dictation with this key is typed as heard, no AI clean-up (needs a dictation key); empty = off",
+   "x-group": "hotkeys",
+   "x-restart": false
+  },
+  "vibe.shot_key": {
+   "type": "string",
+   "default": "",
+   "title": "One-key screenshot (the key is not taken)",
+   "description": "One key name, e.g. pause, scroll_lock, f13. The press still reaches the app in front, so f12 also opens Chrome DevTools; usually leave it empty and use the screenshot key above",
+   "x-group": "hotkeys",
+   "x-restart": false
+  }
+ }
+}

@@ -1,0 +1,21 @@
+# name<TAB>regex. "file:" names match the path, the others the file contents. Exemptions: leak_exempt.txt.
+# Personal locations
+windows-user-path	(?i)\b[a-z]:[\\/]+users[\\/]+(?![<{%$]|you\b|user\b|username\b|name\b|public\b|runneradmin\b|default\b)[a-z0-9._-]+
+mac-user-path	/Users/(?![<{$]|you/|user/|me/|runner/|Shared/)[A-Za-z0-9._-]+/
+linux-home-path	/home/(?![<{$]|you/|user/|runner/)[a-z0-9._-]+/
+tailscale-ip	\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b
+email	(?i)\b[a-z0-9._%+-]+@(?!example\.(?:com|org)\b|anthropic\.com\b|users\.noreply\.github\.com\b)[a-z0-9-]+\.[a-z0-9.-]*[a-z]{2,}\b
+jp-mobile-number	\b0[789]0-\d{4}-\d{4}\b
+# Secrets
+anthropic-key	sk-ant-[A-Za-z0-9_-]{16,}
+openai-key	\bsk-(?:proj-)?[A-Za-z0-9]{32,}
+github-token	\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})
+slack-token	\bxox[abprs]-[A-Za-z0-9-]{10,}
+aws-key	\bAKIA[0-9A-Z]{16}\b
+google-key	\bAIza[0-9A-Za-z_-]{35}\b
+hf-token	\bhf_[A-Za-z0-9]{30,}\b
+private-key	-----BEGIN [A-Z ]*PRIVATE KEY-----
+# Files that never belong in the repo: recordings, the API token, transcripts, logs, personal settings
+file:audio	(?i)\.(?:flac|wav|mp3|m4a|ogg|opus|webm)$
+file:secret	(?i)(?:^|/)(?:api-token|\.env|config\.toml|settings\.json|vocabulary\.json)$
+file:log	(?i)(?:^|/)(?:[^/]*\.log|dictation_log\.jsonl|events\.jsonl|transcript\.txt|vibe_sessions\.json|vibe_state\.json)$
