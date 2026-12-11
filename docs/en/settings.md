@@ -114,6 +114,7 @@ Rarely needed
 | **Other agents (ACP)** | One per line: name = the command that starts it over ACP, e.g. dsh = dsh --profile acp. The name is what you set as the agent and say in commands. Takes effect after a restart. |
 | **Agent when the plan runs low** | At the warning level the work moves to this ACP agent; empty = off. |
 | **An ACP agent asks permission** | Refuse and ask you, or allow once. Choices: Ask me / Allow once. |
+| **Gemini CLI model** | A Flash model keeps a free API key within its daily quota; empty = Gemini CLI's own choice. |
 | **Usage warning level** | Plan usage at which you are told once (0–1, 0 = never). |
 | **Usage level for one task at a time** | From here session 0 hands out one task at a time (0 = off). |
 | **Usage level to stop** | From here no new work is handed out (0 = off). |

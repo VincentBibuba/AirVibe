@@ -28,7 +28,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from .acp_agent import AcpAgent, agent_commands, match_agent, resolve, spoken_names
+from .acp_agent import AcpAgent, agent_commands, match_agent, resolve, spoken_names, with_model
 from .dictate import parse_type_command
 from .done_voice import confirmation, parse_done_show
 from .llm.types import sign_in_error
@@ -492,7 +492,8 @@ class VibeHub(OrcaVoice):
                 self.agents[n].resume_id = self.resume_ids.pop(n)
             self.status[n] = {"agent": n, "state": "idle", "summary": "", "tool": "", "worktree": "", "backend": name}
         if n not in self.agents and name in self._acp_cmds:
-            self.agents[n] = AcpAgent(self.settings, lambda ev, n=n: self._on_event(n, ev), name, self._acp_cmds[name],
+            cmd = with_model(name, self._acp_cmds[name], self.settings.gemini_model)
+            self.agents[n] = AcpAgent(self.settings, lambda ev, n=n: self._on_event(n, ev), name, cmd,
                                       system_prompt=WORKER_PROMPT.format(n=n), permissions=self.settings.acp_permissions)
             if n in self.resume_ids:
                 self.agents[n].resume_id = self.resume_ids.pop(n)

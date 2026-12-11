@@ -140,6 +140,7 @@ def _schema() -> list[dict]:
         _i("advanced", "vibe.acp_agents", "agents", **r),  # name -> command; the hub reads them when it starts
         _i("advanced", "vibe.acp_fallback", "text"),
         _i("advanced", "vibe.acp_permissions", "choice", choices=["ask", "allow"]),
+        _i("advanced", "vibe.gemini_model", "text"),
         _i("advanced", "vibe.budget_warn", "number"),
         _i("advanced", "vibe.budget_tight", "number"),
         _i("advanced", "vibe.budget_stop", "number"),

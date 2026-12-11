@@ -292,6 +292,42 @@ async def test_a_turn_that_ends_on_a_refusal_says_what_was_refused(tmp_path):
     assert d["result"] == "(refused: Edit calc.py)" and d["denied"] == ["Edit calc.py"]  # was "(end_turn)"
 
 
+async def test_a_refusal_ends_the_turn_even_when_the_agent_would_keep_going(tmp_path):
+    events = []
+    agent = AcpAgent(VibeSettings(workdir=str(tmp_path)), events.append, "gemini", FAKE_ACP)
+    await agent.send("stubborn fix of calc.py")
+    await until(lambda ev: done(ev), events)  # never came before session/cancel (Gemini CLI, 2026-12-11)
+    d = done(events)[0]
+    assert d["denied"] == ["Edit calc.py"] and d["ok"]  # it stopped to ask; not a failure
+    assert d["result"] == "I'll fix calc.py."
+    await agent.send("second")  # the session goes on
+    await until(lambda ev: len(done(ev)) == 2, events)
+    await agent.close()
+    assert done(events)[1]["result"] == "Done: second" and done(events)[1]["denied"] == []
+
+
+def test_the_gemini_preset_runs_a_flash_model(monkeypatch):
+    from kanpe.acp_agent import with_model
+    from kanpe.vibe import VibeSettings as VS
+
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    assert VS().gemini_model == "gemini-3-flash-preview"  # a free key ran out in two commands with the CLI's "auto"
+    assert with_model("gemini", "gemini --acp", "gemini-3-flash-preview") == ["gemini", "--acp", "-m", "gemini-3-flash-preview"]
+    assert with_model("gemini", "gemini --acp", "") == "gemini --acp"  # "" = the CLI's own default
+    assert with_model("gemini", "gemini --acp -m gemini-2.5-pro", "x") == "gemini --acp -m gemini-2.5-pro"  # the user's own
+    assert with_model("antigravity", "agy acp", "x") == "agy acp"
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-2.5-pro")  # set for the user: the CLI reads it, Kanpe adds nothing
+    assert with_model("gemini", "gemini --acp", "gemini-3-flash-preview") == "gemini --acp"
+
+
+def test_the_hub_starts_gemini_with_its_model(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    s = VibeSettings(workdir=str(tmp_path), acp_agents={"gemini": "gemini --acp"}, agent="gemini", gemini_model="flash-x")
+    hub = VibeHub(s, lambda ev: None, lang="en", exe="definitely-not-claude-xyz")
+    agent = hub._agent(1)  # made, not started
+    assert isinstance(agent, AcpAgent) and agent.command == ["gemini", "--acp", "-m", "flash-x"]
+
+
 def test_name_value_words_before_the_program_are_its_environment():
     from kanpe.acp_agent import command_env
 

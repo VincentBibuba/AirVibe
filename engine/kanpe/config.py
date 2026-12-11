@@ -49,6 +49,7 @@ Example ``config.toml``::
     talk_barge_voice = false         #   speaking stops the voice (headset only: on speakers it hears itself)
     acp_fallback = "antigravity"     # without Orca: workers move to this ACP agent at budget_warn ("" = off)
     acp_permissions = "ask"          # an ACP agent's permission requests: ask (refuse, ask you) | allow (once)
+    gemini_model = "gemini-3-flash-preview"  # Gemini CLI's model ("" = the CLI's own; GEMINI_MODEL set wins)
     [vibe.acp_agents]                # other coding agents through ACP: name -> command line (adds to the presets)
     gemini = "gemini --acp"
     [vibe.orca_aliases]              # with driver = "orca": spoken name -> bot name or part of a chat title

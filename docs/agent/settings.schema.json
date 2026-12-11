@@ -558,6 +558,14 @@
    "x-group": "advanced",
    "x-restart": false
   },
+  "vibe.gemini_model": {
+   "type": "string",
+   "default": "gemini-3-flash-preview",
+   "title": "Gemini CLI model",
+   "description": "A Flash model keeps a free API key within its daily quota; empty = Gemini CLI's own choice",
+   "x-group": "advanced",
+   "x-restart": false
+  },
   "vibe.budget_warn": {
    "type": "number",
    "default": 0.9,

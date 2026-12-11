@@ -184,6 +184,9 @@ class VibeSettings:
     acp_agents: dict[str, str] = field(default_factory=dict)  # name -> command line; adds to / replaces the presets
     acp_fallback: str = ""  # ACP agent that takes the workers' tasks once plan usage reaches budget_warn ("" = off)
     acp_permissions: str = "ask"  # an ACP agent asks permission: "ask" = refuse and ask the user, "allow" = allow once
+    # the model Gemini CLI runs (-m), a Flash model of the free tier: the CLI's own default ("auto", Pro first) used up
+    # a free API key's daily quota in two commands (2026-12-11); "" = the CLI's default, GEMINI_MODEL set wins
+    gemini_model: str = "gemini-3-flash-preview"
     # agent = "t3code" (kanpe.t3_driver): "provider/model" of a new T3 Code thread, e.g. "codex/gpt-5.6-luna";
     # "" = the default model of the T3 Code project
     t3_model: str = ""

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- AirVibe in the tray (16 to 48 px): the white plane alone with a thin dark edge, on transparent, so it reads on
+       light and dark taskbars. make_icons.py adds a red dot at the top right for the recording state. -->
+  <path d="M480 40 L52 246 L224 312 L300 480 Z" fill="#FFFFFF" stroke="#1B1E27" stroke-width="44"
+        stroke-linejoin="round" paint-order="stroke"/>
+  <path d="M480 40 L224 312" fill="none" stroke="#1B1E27" stroke-width="20" stroke-linecap="round"/>
+</svg>

@@ -455,6 +455,8 @@
  "settings.key.vibe.acp_fallback.hint": "At the warning level the work moves to this ACP agent; empty = off",
  "settings.key.vibe.acp_permissions": "An ACP agent asks permission",
  "settings.key.vibe.acp_permissions.hint": "Refuse and ask you, or allow once",
+ "settings.key.vibe.gemini_model": "Gemini CLI model",
+ "settings.key.vibe.gemini_model.hint": "A Flash model keeps a free API key within its daily quota; empty = Gemini CLI's own choice",
  "settings.key.vibe.budget_warn": "Usage warning level",
  "settings.key.vibe.budget_warn.hint": "Plan usage at which you are told once (0–1, 0 = never)",
  "settings.key.vibe.budget_tight": "Usage level for one task at a time",

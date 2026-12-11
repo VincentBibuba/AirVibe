@@ -455,6 +455,8 @@
  "settings.key.vibe.acp_fallback.hint": "套餐用量到提醒線後，把任務交給這個 ACP agent；留空＝不換",
  "settings.key.vibe.acp_permissions": "ACP agent 請求許可權時",
  "settings.key.vibe.acp_permissions.hint": "先拒絕並問你，或直接允許一次",
+ "settings.key.vibe.gemini_model": "Gemini CLI 的模型",
+ "settings.key.vibe.gemini_model.hint": "用 Flash 模型，免費 API key 的每日額度才夠用；留空 = Gemini CLI 自己選",
  "settings.key.vibe.budget_warn": "用量提醒線",
  "settings.key.vibe.budget_warn.hint": "套餐用量到這個比例時提醒你一次（0–1，0＝不提醒）",
  "settings.key.vibe.budget_tight": "用量收緊線",

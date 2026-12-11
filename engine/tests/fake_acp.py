@@ -2,7 +2,8 @@
 
 ``--auth``: every new session needs a login first (ACP error -32000).
 A prompt containing "edit" asks permission first; "shell" reports a tool call the way DSH does (kind "other",
-the command only in rawInput); "push" asks permission with neither a title nor a kind; "file" asks the client to read a file (Kanpe offers no
+the command only in rawInput); "push" asks permission with neither a title nor a kind; "stubborn" (as Gemini CLI) keeps working after a refusal until the client
+sends session/cancel; "file" asks the client to read a file (Kanpe offers no
 file system, so that is refused); "slow" takes half a second. The reply is "Done: <command>" plus markers:
 [allowed] / [denied] for the permission, [prompt] when the worker prompt came along, [note] when Kanpe added
 a note, [images: n] for screenshots. "usage" sends a usage_update (with a USD cost when it says "paid").
@@ -17,6 +18,7 @@ sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 AUTH = "--auth" in sys.argv
 _next = [1000]
+_seen = []  # notifications the client sent while a request waited for its answer
 _used = [9000]  # the context's tokens before the first command (the system prompt, tools)
 sessions = 0
 
@@ -43,10 +45,13 @@ def ask(method, params):
         msg = json.loads(line)
         if msg.get("id") == rid and "method" not in msg:
             return msg
+        if msg.get("method"):  # a notification meanwhile (session/cancel)
+            _seen.append(msg["method"])
     sys.exit(0)
 
 
 def prompt(rid, p):
+    _seen.clear()  # a cancel belongs to the turn it came in
     sid = p["sessionId"]
     blocks = p["prompt"]
     text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
@@ -59,6 +64,25 @@ def prompt(rid, p):
             "options": [{"optionId": "yes", "name": "Allow", "kind": "allow_once"},
                         {"optionId": "no", "name": "Reject", "kind": "reject_once"}]})
         out({"id": rid, "result": {"stopReason": "end_turn"}})
+        return
+    if "stubborn" in text.lower():  # as Gemini CLI does under "ask": refused, it keeps going until cancelled
+        chunk(sid, "I'll fix calc.py. ")
+        ans = ask("session/request_permission", {
+            "sessionId": sid, "toolCall": {"toolCallId": "t6", "title": "Edit calc.py", "kind": "edit"},
+            "options": [{"optionId": "yes", "name": "Allow", "kind": "allow_once"},
+                        {"optionId": "no", "name": "Reject", "kind": "reject_once"}]})
+        if (ans.get("result") or {}).get("outcome", {}).get("optionId") == "yes":
+            chunk(sid, "Done: fixed calc.py")
+            out({"id": rid, "result": {"stopReason": "end_turn"}})
+            return
+        while "session/cancel" not in _seen:  # tries other ways (searching, other agents) until cancelled
+            line = sys.stdin.readline()
+            if not line:
+                sys.exit(0)
+            if json.loads(line).get("method"):
+                _seen.append(json.loads(line)["method"])
+        _seen.remove("session/cancel")
+        out({"id": rid, "result": {"stopReason": "cancelled"}})
         return
     chunk(sid, "Let me look. ")
     update(sid, {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "thinking"}})

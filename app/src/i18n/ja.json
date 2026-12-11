@@ -455,6 +455,8 @@
  "settings.key.vibe.acp_fallback.hint": "プラン使用量が通知ラインに達したら、この ACP エージェントに任せる。空＝しない",
  "settings.key.vibe.acp_permissions": "ACP エージェントの権限要求",
  "settings.key.vibe.acp_permissions.hint": "断って確認する、または一度だけ許可",
+ "settings.key.vibe.gemini_model": "Gemini CLI のモデル",
+ "settings.key.vibe.gemini_model.hint": "Flash モデルなら無料の API キーでも 1 日の上限に届きにくい。空欄なら Gemini CLI の既定",
  "settings.key.vibe.budget_warn": "使用量の通知ライン",
  "settings.key.vibe.budget_warn.hint": "プラン使用量がこの割合で一度通知（0–1、0＝しない）",
  "settings.key.vibe.budget_tight": "使用量の節約ライン",

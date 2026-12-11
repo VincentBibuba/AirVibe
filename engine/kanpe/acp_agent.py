@@ -6,7 +6,8 @@ a session with ``session/new`` (or ``session/load`` to continue one after a rest
 with ``session/prompt``. While a prompt runs, the agent streams ``session/update`` notifications (its text,
 tool calls) and may ask ``session/request_permission`` before it edits or runs something.
 
-Permissions: with ``acp_permissions = "ask"`` (the default) every request is refused and listed in the
+Permissions: with ``acp_permissions = "ask"`` (the default) every request is refused, the turn is cancelled
+(``session/cancel``: an agent may otherwise keep trying other ways) and what was refused is listed in the
 turn's ``vibe_done`` ``denied``, which the hub brings to the user as a permission ask (overlay, voice,
 phone), the same way as a Claude Code permission stop. Saying yes to that session ("1号，允许" / "yes")
 runs the next turn with permission. ``"allow"`` allows each request once without asking.
@@ -23,6 +24,7 @@ import base64
 import contextlib
 import json
 import logging
+import os
 import re
 import shlex
 import shutil
@@ -106,6 +108,14 @@ class AcpError(RuntimeError):
 def agent_commands(configured: dict | None = None) -> dict[str, str | list[str]]:
     """Preset agents plus ``[vibe.acp_agents]`` (name -> command line); a configured name replaces a preset."""
     return {**ACP_PRESETS, **{str(k).lower(): v for k, v in (configured or {}).items() if v}}
+
+
+def with_model(name: str, command: str | list[str], model: str) -> str | list[str]:
+    """The Gemini preset with ``-m <model>`` ([vibe] gemini_model). Left alone: other agents, a command line of the
+    user's own ([vibe.acp_agents]), one that names a model, an empty model, and GEMINI_MODEL set for the user."""
+    if name != "gemini" or not model or os.environ.get("GEMINI_MODEL") or _words(command) != _words(ACP_PRESETS["gemini"]):
+        return command
+    return [*_words(command), "-m", model]
 
 
 _ENV_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
@@ -205,6 +215,7 @@ class AcpAgent:
         self._caps: dict = {}
         self._primed = False  # the system prompt went out with a first command
         self._allow = False  # this turn may do what it asks permission for
+        self._cancelled = False  # this turn was cancelled after a refusal
         self._loading = False  # session/load replays the old conversation: not shown
         self._reply = ""
         self._last_text = ""
@@ -266,11 +277,19 @@ class AcpAgent:
         if method == "session/request_permission":
             tool = params.get("toolCall") or {}
             what = " ".join((describe(tool) or str(tool.get("kind") or "") or "a tool call").split())[:120]
-            kinds = ("allow_once", "allow_always") if self._allow else ("reject_once", "reject_always")
             options = [o for o in params.get("options") or [] if isinstance(o, dict)]
-            choice = next((o for k in kinds for o in options if o.get("kind") == k), None)
+            choice = next((o for k in ("allow_once", "allow_always") for o in options if o.get("kind") == k), None)
             if not self._allow:
+                # refused: the turn ends here and the user is asked. Gemini CLI does not stop on a rejection (it
+                # tried other ways until a 300 s check gave up, 2026-12-11), so the turn is cancelled (ACP
+                # session/cancel) and the request, like any after a cancel, gets the "cancelled" outcome
                 self.denied.append(what)
+                choice = None
+                sid = params.get("sessionId") or self.session_id
+                if sid and not self._cancelled:
+                    self._cancelled = True
+                    with contextlib.suppress(AcpError, OSError):
+                        self._write({"method": "session/cancel", "params": {"sessionId": sid}})
             outcome = {"outcome": "selected", "optionId": choice["optionId"]} if choice else {"outcome": "cancelled"}
             reply = {"id": msg["id"], "result": {"outcome": outcome}}
         else:  # AirVibe offers no file system or terminal to the agent (it uses its own)
@@ -400,7 +419,7 @@ class AcpAgent:
         elif images:
             content += f"\n\n[{len(images)} screenshot(s) not sent: this agent takes no images]"
         blocks.append({"type": "text", "text": content})
-        self._allow = allowed_now
+        self._allow, self._cancelled = allowed_now, False
         self._turn = asyncio.ensure_future(self._prompt(sid, blocks, started))
 
     async def _prompt(self, sid: str, blocks: list[dict], started: float) -> None:
@@ -420,7 +439,9 @@ class AcpAgent:
         # what was refused rather than "(end_turn)"
         refused = f"(refused: {'; '.join(self.denied[:5])})" if self.denied else ""
         self.last_result = final or refused or f"({stop})"
-        self.emit({"type": "vibe_done", "result": self.last_result[:4000], "ok": stop == "end_turn",
+        # cancelled by AirVibe after a refusal: it stopped to ask, it did not fail
+        ok = stop == "end_turn" or (stop == "cancelled" and self._cancelled)
+        self.emit({"type": "vibe_done", "result": self.last_result[:4000], "ok": ok,
                    "ms": round((time.monotonic() - started) * 1000), "cost_usd": self._cost_usd,
                    "tokens": self._turn_tokens(),
                    "denied": self.denied[:5], "backend": self.name})

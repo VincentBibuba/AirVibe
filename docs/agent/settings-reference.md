@@ -112,6 +112,7 @@ Rarely needed
 | `vibe.acp_agents` | agents | `{}` | name -> command (`vibe.acp_agents.<name>` sets one) | yes | Other agents (ACP) | One per line: name = the command that starts it over ACP, e.g. dsh = dsh --profile acp. The name is what you set as the agent and say in commands |
 | `vibe.acp_fallback` | text | `""` | text |  | Agent when the plan runs low | At the warning level the work moves to this ACP agent; empty = off |
 | `vibe.acp_permissions` | choice | `ask` | `ask`, `allow` |  | An ACP agent asks permission | Refuse and ask you, or allow once |
+| `vibe.gemini_model` | text | `gemini-3-flash-preview` | text |  | Gemini CLI model | A Flash model keeps a free API key within its daily quota; empty = Gemini CLI's own choice |
 | `vibe.budget_warn` | number | `0.9` | number |  | Usage warning level | Plan usage at which you are told once (0–1, 0 = never) |
 | `vibe.budget_tight` | number | `0.9` | number |  | Usage level for one task at a time | From here session 0 hands out one task at a time (0 = off) |
 | `vibe.budget_stop` | number | `0.98` | number |  | Usage level to stop | From here no new work is handed out (0 = off) |
