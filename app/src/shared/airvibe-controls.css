@@ -1,0 +1,43 @@
+/* AirVibe scrollbars and sliders: one sheet for every window and panel.
+   Colours come from the window's own tokens (muted / edge, with fallbacks), so light and dark follow the window. */
+:root {
+  --kp-thumb: color-mix(in srgb, var(--muted, var(--ink-2, #98a2ae)) 36%, transparent);
+  --kp-thumb-hi: color-mix(in srgb, var(--muted, var(--ink-2, #98a2ae)) 62%, transparent);
+  --kp-track: color-mix(in srgb, var(--muted, var(--ink-2, #98a2ae)) 28%, transparent);
+  --kp-accent: var(--accent, #5ccbe0);
+}
+
+/* ---- scrollbars: thin, rounded thumb, transparent track, no arrow buttons, brighter on hover ----
+   Chromium (Electron) reads these ::-webkit-scrollbar rules. scrollbar-width / scrollbar-color are not set:
+   in Chromium 121 and later they replace these rules, and then the hover state would be lost. */
+::-webkit-scrollbar { width: 7px; height: 7px; background: transparent; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--kp-thumb); border: 1px solid transparent; background-clip: padding-box; border-radius: 4px; min-height: 28px;
+}
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background: var(--kp-thumb-hi); background-clip: padding-box; }
+
+/* ---- sliders (input type=range): thin muted track, accent fill up to the thumb, small round thumb ----
+   The fill is --fill (a percentage): the page sets it on the input as the value changes, e.g. style="--fill: 40%". */
+input[type=range] {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 18px; margin: 0; padding: 0;
+  background: transparent; cursor: pointer; --fill: 50%;
+}
+input[type=range]:focus { outline: none; }
+input[type=range]::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, var(--kp-accent) var(--fill), var(--kp-track) var(--fill));
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%;
+  background: var(--kp-accent); transition: transform 0.12s, box-shadow 0.12s;
+}
+input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.2); }
+input[type=range]:active::-webkit-slider-thumb { transform: scale(1.1); }
+input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--kp-accent) 40%, transparent); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--kp-track); }
+input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--kp-accent); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--kp-accent); }
+input[type=range]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--kp-accent) 40%, transparent); }

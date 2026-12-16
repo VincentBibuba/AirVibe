@@ -1,0 +1,222 @@
+/* Overlay bar: a dark glass panel that stays readable on top of any app. */
+:root {
+  /* the panel's background: [overlay] opacity sets --glass-a (0.88 is the look it always had); only this
+     changes, text, icons and borders stay solid. --text scales every font size ([overlay] text_scale) */
+  --glass-a: 0.88;
+  --glass: rgba(14, 17, 22, var(--glass-a));
+  --text: 1;
+  --edge: rgba(255, 255, 255, 0.10);
+  --fg: #eef1f5;
+  --muted: #98a2ae;
+  --answer: #f2c230;
+  --ask_back: #5ccbe0;
+  --fact: #6fd39a;
+  --risk: #ff6b6b;
+  --me: #9db7ff;
+  --them: #ffd98a;
+  --font: "Segoe UI", "Yu Gothic UI", "Microsoft YaHei UI", "Hiragino Sans", "PingFang SC", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; color: var(--fg); font-family: var(--font); font-size: calc(14px * var(--text, 1)); }
+#panel { background: var(--glass); border: 1px solid var(--edge); border-radius: 12px; overflow: hidden; }
+/* a thin background (below 60%): a soft shadow keeps the text readable over a bright window behind */
+body.thin #panel { text-shadow: 0 0 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.6); }
+#bar {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px;
+  -webkit-app-region: drag; user-select: none; border-bottom: 1px solid var(--edge);
+}
+#bar button { -webkit-app-region: no-drag; }
+.spacer { flex: 1; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: #5b6470; flex: none; }
+.dot.rec { background: #ff4d4f; box-shadow: 0 0 0 3px rgba(255, 77, 79, 0.25); }
+.dot.up { background: #6fd39a; }
+.status { font-weight: 600; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: calc(12px * var(--text, 1)); }
+.muted { color: var(--muted); }
+button {
+  font: inherit; font-size: calc(12px * var(--text, 1)); color: var(--fg); background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--edge); border-radius: 6px; padding: 3px 9px; cursor: pointer;
+}
+button:hover { background: rgba(255, 255, 255, 0.16); }
+button:active:not(:disabled) { background: rgba(255, 255, 255, 0.22); transform: scale(0.94); }
+@media (prefers-reduced-motion: no-preference) { button { transition: background-color 120ms ease, transform 90ms ease, opacity 120ms ease; } }
+button:focus-visible { outline: 2px solid var(--answer); outline-offset: 1px; }
+button[aria-pressed="false"] { opacity: 0.6; }
+
+
+.error { padding: 6px 12px; color: var(--risk); font-size: calc(12px * var(--text, 1)); border-top: 1px solid var(--edge); }
+.error { white-space: pre-line; }  /* the decisions list is one line per ask */
+
+/* vibe coding panel */
+.vibe { padding: 8px 12px; border-top: 1px solid var(--edge); display: grid; gap: 5px; }
+.vhead { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.vhead .label { font-size: calc(11px * var(--text, 1)); font-weight: 700; letter-spacing: 0.06em; color: var(--fact); }
+.vstate { font-size: calc(11px * var(--text, 1)); padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,0.08); flex: none; }
+.vstate:empty { display: none; }
+.vstate.listening { background: var(--risk); color: #111; }
+.vstate.working, .vstate.transcribing { background: var(--answer); color: #111; }
+.vdir { font-size: calc(11px * var(--text, 1)); color: var(--muted); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.vuser { font-size: calc(13px * var(--text, 1)); color: var(--me); }
+.vuser:empty, .vtools:empty, .vtext:empty { display: none; }
+.vtools { display: flex; gap: 6px; flex-wrap: wrap; }
+.vtools span { font-size: calc(11px * var(--text, 1)); font-family: var(--mono); padding: 1px 6px; border-radius: 4px; background: rgba(111, 211, 154, 0.12); color: var(--fact); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vtext { font-size: calc(13px * var(--text, 1)); line-height: 1.5; max-height: 9em; overflow-y: auto; overflow-wrap: anywhere; }
+.vform { display: flex; gap: 6px; }
+.vform input { flex: 1; min-width: 0; font: inherit; font-size: calc(13px * var(--text, 1)); color: var(--fg); background: rgba(255,255,255,0.06); border: 1px solid var(--edge); border-radius: 6px; padding: 4px 8px; }
+#vAlways.on { background: var(--risk); color: #111; border-color: var(--risk); font-weight: 700; }
+/* conversation mode: lit while on; the reply gets more room since it is the conversation */
+#vTalk.on { background: var(--fact); color: #111; border-color: var(--fact); font-weight: 700; }
+body.talking .vtext { max-height: 18em; }
+/* "播报": AirVibe reads out finished work and questions; lit while on (off by default) */
+#btnAnnounce.on { background: var(--fact); color: #111; border-color: var(--fact); font-weight: 700; opacity: 1; }
+#btnTalkStop { background: var(--fact); color: #111; border-color: var(--fact); font-weight: 700; opacity: 1; }
+.vsession { font-size: calc(11px * var(--text, 1)); color: var(--muted); font-family: var(--mono); }
+.vsession:empty { display: none; }
+
+body.mode-vibe #vibe { display: grid !important; border-top: 0; }
+/* "原样输入": dictation types exactly what was heard; lit while on, so it is never on by surprise */
+#btnVerbatim.on { background: var(--answer); color: #111; border-color: var(--answer); font-weight: 700; opacity: 1; }
+
+
+/* the hidden attribute always wins over component display rules */
+[hidden] { display: none !important; }
+
+/* vibe status board: one row per session */
+.vboard { display: grid; gap: 3px; }
+.vboard:empty { display: none; }
+.vrow { display: grid; grid-template-columns: 2.2em 5.5em 1fr; gap: 6px; align-items: center; font-size: calc(12px * var(--text, 1)); padding: 2px 6px;
+        border-radius: 5px; cursor: pointer; border: 1px solid transparent; background: none; color: var(--fg); text-align: left; font-family: inherit; }
+.vrow:hover { background: rgba(255,255,255,0.06); }
+.vrow.current { border-color: var(--fact); background: rgba(111, 211, 154, 0.08); }
+.vrow .num { font-weight: 700; font-family: var(--mono); }
+.vrow .st { font-size: calc(11px * var(--text, 1)); padding: 0 6px; border-radius: 999px; background: rgba(255,255,255,0.08); justify-self: start; }
+.vrow .st.working, .vrow .st.transcribing { background: var(--answer); color: #111; }
+.vrow .st.done { background: var(--fact); color: #111; }
+.vrow .st.failed { background: var(--risk); color: #111; }
+.vrow .sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); min-width: 0; }
+.vrow .st.asking { background: var(--ask_back); color: #111; }
+/* Orca mode: a row is a named chat or bot, not a session number */
+/* the name takes what it needs up to half the row (it was at most 9em, which cut most chat names), the rest is the
+   chat's last line; each ends in an ellipsis when cut */
+.vrow.orca { grid-template-columns: fit-content(50%) 5.5em 1fr; }
+.vrow.orca .num { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-family: var(--font); }
+.vrow:disabled { cursor: default; }
+/* the finished rows left off the board: one quiet line ("还有 N 个已完成"), a click opens the console */
+.vmore { justify-self: start; font-size: calc(11px * var(--text, 1)); color: var(--muted); background: none; border: none; padding: 1px 6px;
+         cursor: pointer; font-family: inherit; }
+.vmore:hover { color: var(--fg); text-decoration: underline; }
+.mrow.orca { grid-template-columns: auto 1fr; }
+body.orca .vdir { display: none; }  /* workdir and permission mode are AirVibe's own sessions' */
+
+
+/* vibe mini: after a minute without input only a small floating pill stays (dot, state, expand) */
+.minipill { display: none; align-items: center; gap: 6px; min-width: 0; }
+.minipill .label { font-size: calc(11px * var(--text, 1)); font-weight: 700; letter-spacing: 0.06em; color: var(--fact); }
+body.mini .minipill { display: inline-flex; }
+body.mini #panel > *:not(#bar):not(#miniBoard):not(#miniInfo):not(#dictLive):not(#shotNote):not(#asks):not(#miniGrip) { display: none !important; }
+body.mini #bar > *:not(.dot):not(#ctHandle):not(#miniPill):not(#btnVerbatim.on):not(#btnAnnounce.on):not(#btnTalkStop):not(#btnShot):not(#btnSettings):not(#btnExpand) { display: none !important; }
+/* expand sits at the right edge of the folded bar, the camera and the settings gear next to it; unfolded there is
+   nothing to expand */
+#btnExpand { margin-left: auto; }
+body:not(.mini) #btnExpand { display: none; }
+/* 缩小 (fold.js): only in the unfolded Vibe overlay, just left of minimize; the same pair of arrows as expand, inwards */
+#btnFold { display: none; }
+body.mode-vibe:not(.mini) #btnFold, body.mini #btnExpand { display: inline-flex; }
+#bar button.icon { align-items: center; justify-content: center; padding: 3px 6px; line-height: 1; }
+#bar button.icon svg { width: calc(13px * var(--text, 1)); height: calc(13px * var(--text, 1)); fill: none; stroke: currentColor;
+                       stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* the pill keeps the window's width and sits at the side of it nearest the screen edge (fold.js); the rest of the
+   window is transparent and lets clicks through */
+/* its size ([overlay] mini_width / mini_height, set by dragging its edges): one line per session (number,
+   state, what it is on); a name longer than the width ends in an ellipsis. The height is the most it takes: past it
+   the session list scrolls. */
+:root { --mini-w: 480px; --mini-h: 360px; }
+body.mini #panel { width: min(var(--mini-w), 100%); max-height: min(var(--mini-h), calc(var(--maxh, 700px) - 2px)); }
+body.mini #panel > #miniBoard { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* its corner grip: the unfolded overlay's grip, in the same corner; its column is kept free, so no title or
+   button runs under it */
+body:not(.mini) #miniGrip { display: none; }
+body.mini #bar { padding-right: 20px; }
+body.mini.fold-center #panel { margin-left: auto; margin-right: auto; }
+body.mini.fold-right #panel { margin-left: auto; }
+/* folding or unfolding: #foldFrame is the glass and morphs from one rectangle to the other; the panel, laid out as
+   it is before (then after) the swap, keeps to the frame's left edge and is clipped to it, so no text reflows */
+#foldFrame { display: none; }
+html.folding, html.folding body { overflow: hidden; }
+html.folding #foldFrame { display: block; position: fixed; pointer-events: none; background: var(--glass); border: 1px solid var(--edge); border-radius: 12px; }
+body.through #foldFrame { border-style: dashed; border-color: rgba(92, 203, 224, 0.45); }
+html.folding #panel { background: transparent; border-color: transparent; will-change: transform, clip-path; }
+body.mini #btnShot { margin-left: auto; }
+body.mini #btnShot ~ #btnExpand { margin-left: 0; }
+/* the camera (screenshot) and the gear (settings): in every mode, folded or not */
+#btnShot, #btnSettings { font-size: calc(14px * var(--text, 1)); line-height: 1; padding: 3px 7px; }
+/* how a screenshot went: a line that goes away by itself */
+.shotnote { padding: 5px 12px; font-size: calc(12.5px * var(--text, 1)); color: var(--fact); border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
+.shotnote.failed { color: var(--risk); }
+.shotnote[hidden] { display: none; }
+body.mini #bar { border-bottom: 0; }
+/* several sessions: the pill lists each one on one line (number, state, what it is on) instead of one state */
+.miniboard { display: none; }
+body.mini.multi .miniboard { display: grid; gap: 3px; padding: 0 20px 7px 10px; }  /* the right: the corner grip's column */
+body.mini.multi #miniState { display: none; }
+.mrow { display: grid; grid-template-columns: 2em auto 1fr; gap: 1px 6px; align-items: center; font-size: calc(12px * var(--text, 1)); min-width: 0; }
+.mrow .num { font-weight: 700; font-family: var(--mono); color: var(--muted); }
+.mrow.current .num { color: var(--fact); }
+.mrow .mtask { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 600; }
+/* one session: one line under the pill, what it is on */
+.miniinfo { display: none; }
+body.mini:not(.multi) .miniinfo:not(.empty) { display: grid; gap: 2px; padding: 0 20px 8px 10px; font-size: calc(12px * var(--text, 1)); min-width: 0; }
+.miniinfo .mtask { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* what waits on you: the latest question, how many more, × to close; stays (also on the pill) until settled */
+.asks { display: flex; gap: 6px; align-items: flex-start; padding: 5px 8px 5px 10px; font-size: calc(12.5px * var(--text, 1));
+        border-top: 1px solid var(--edge); border-left: 3px solid #fbb315; }
+.asks[hidden] { display: none; }
+.asks .atext { flex: 1; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; overflow: hidden;
+               display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.asks.list .atext { -webkit-line-clamp: 8; }
+.asks .amore { padding: 0 6px; font-size: calc(11px * var(--text, 1)); white-space: nowrap; background: #fbb315; color: #111; border: 0; border-radius: 8px; }
+.asks #askClose { padding: 0 6px; font-size: calc(11px * var(--text, 1)); }
+/* screenshots waiting to go with the next command */
+.shots { font-size: calc(11px * var(--text, 1)); color: var(--fact); white-space: nowrap; }
+.vshots { display: flex; align-items: center; gap: 6px; font-size: calc(12px * var(--text, 1)); color: var(--fact); }
+.vshots button { padding: 0 6px; font-size: calc(11px * var(--text, 1)); }
+.vrow .sum .task { color: var(--fg); font-weight: 600; }
+.vstate.done { background: var(--fact); color: #111; }
+.vstate.asking { background: #fbb315; color: #111; }
+.vstate.failed { background: var(--risk); color: #111; }
+
+/* click-through: every click goes to the window behind, except on the 14 px dot at the left end of the bar.
+   Faint signs of it: a dashed edge, the buttons dimmed (they cannot be clicked), the dot and a short tag. */
+#ctHandle, .cttag { display: none; }
+body.through #panel { pointer-events: none; border-style: dashed; border-color: rgba(92, 203, 224, 0.45); }
+body.through #bar { -webkit-app-region: no-drag; }
+body.through #panel button:not(#ctHandle) { opacity: 0.35; }
+body.through #ctHandle {
+  display: block; flex: none; pointer-events: auto; width: 14px; height: 14px; padding: 0; border-radius: 50%;
+  border: 2px solid var(--ask_back); background: transparent; opacity: 0.65; cursor: pointer;
+}
+body.through #ctHandle:hover { opacity: 1; background: var(--ask_back); box-shadow: 0 0 0 3px rgba(92, 203, 224, 0.3); }
+body.through .cttag { display: inline; flex: none; font-size: calc(11px * var(--text, 1)); color: var(--ask_back); opacity: 0.7; white-space: nowrap; }
+/* dictation: what has been heard so far while the key is held, then what happens to it */
+.dictlive { padding: 6px 12px; font-size: calc(13px * var(--text, 1)); border-top: 1px solid var(--edge); white-space: pre-line; overflow-wrap: anywhere; max-height: 7.5em; overflow-y: auto; }
+.dictlive .hint { color: var(--muted); font-size: calc(12px * var(--text, 1)); }
+
+/* user-sized overlay: the panel never exceeds the chosen height; long parts scroll inside */
+#panel { position: relative; display: flex; flex-direction: column; max-height: calc(var(--maxh, 520px) - 2px); }
+#panel > * { flex: 0 0 auto; }
+body.mode-vibe .vtext { max-height: max(9em, calc(var(--maxh, 700px) - 260px)); }
+.grip { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; opacity: 0.45;
+        background: linear-gradient(135deg, transparent 0 45%, var(--muted) 45% 52%, transparent 52% 64%, var(--muted) 64% 71%, transparent 71%); }
+.grip:hover { opacity: 0.9; }
+
+
+/* Claude Code replies: light markdown */
+.vtext .md-p, .vtext .md-h { white-space: pre-wrap; }
+.vtext .md-h { font-weight: 700; margin-top: 4px; }
+.vtext .md-gap { height: 6px; }
+.vtext .md-list { margin: 2px 0; padding-left: 18px; }
+.vtext .md-list li { margin: 1px 0; }
+.vtext code { font-family: var(--mono); font-size: calc(12px * var(--text, 1)); background: rgba(255,255,255,0.08); border-radius: 4px; padding: 0 4px; }
+.vtext .md-code { font-family: var(--mono); font-size: calc(12px * var(--text, 1)); background: rgba(0,0,0,0.35); border: 1px solid var(--edge);
+                  border-radius: 6px; padding: 6px 8px; margin: 4px 0; white-space: pre; overflow-x: auto; }

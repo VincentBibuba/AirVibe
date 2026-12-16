@@ -1,0 +1,11 @@
+/* Drag a rectangle over the screen; the dimmed layer shows the window is there, the box stays clear. */
+html, body { margin: 0; height: 100%; overflow: hidden; cursor: crosshair; user-select: none; }
+body { background: rgba(10, 12, 16, 0.28); font: 14px "Segoe UI", "Microsoft YaHei UI", "Yu Gothic UI", sans-serif; }
+#hint {
+  position: fixed; top: 18px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 8px;
+  background: rgba(14, 17, 22, 0.88); color: #eef1f5; border: 1px solid rgba(255, 255, 255, 0.12); pointer-events: none;
+}
+#box {
+  position: fixed; border: 2px solid #f2c230; background: rgba(255, 255, 255, 0.04);
+  box-shadow: 0 0 0 9999px rgba(10, 12, 16, 0.25); pointer-events: none;
+}
