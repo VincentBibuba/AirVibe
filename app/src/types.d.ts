@@ -115,7 +115,7 @@ interface AirVibeApi {
 interface AirVibeSettingItem {
   key: string;
   /** the kinds airvibe/settings.py's rows have: a comparison with any other word fails tsc */
-  type: 'bool' | 'choice' | 'langs' | 'apps' | 'agents' | 'range' | 'number' | 'int' | 'list' | 'text' | 'key' | 'accel' | 'time';
+  type: 'bool' | 'choice' | 'langs' | 'apps' | 'agents' | 'range' | 'number' | 'int' | 'auto_int' | 'list' | 'text' | 'key' | 'accel' | 'time';
   group: string;
   builds: 'both';
   /** a state of the running app: switched through it, never saved by the engine */

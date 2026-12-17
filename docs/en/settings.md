@@ -39,7 +39,8 @@ Voice commands to a coding agent
 | **Folded pill width** | How wide the folded Vibe pill is; wider shows more of each session's name. You can also drag the pill's left or right edge. From 280 to 1600 px. |
 | **Folded pill height** | The most height the folded pill takes; with many sessions it scrolls inside. You can also drag its bottom edge. From 100 to 1200 px. |
 | **A worktree per parallel session** | In a git repository sessions 2, 3... each work in their own git worktree. |
-| **Session 0 hands out work** | A command that names no session goes to session 0, which gives it to 1 and 2 (with Orca: the Hub bot). |
+| **Session 0 hands out work** | A command that names no session goes to session 0, which gives it to the others (with Orca: the Hub bot). |
+| **Sessions working at the same time** | How many sessions may work at once: 1 to 100, or auto = by free memory (at least 2, 4 GB kept free). Tasks over that wait and start when a session finishes. |
 | **Keep command audio** | Each command's audio and text in the data folder's vibe_audio (local, to check recognition). Takes effect after a restart. |
 
 ## Dictation

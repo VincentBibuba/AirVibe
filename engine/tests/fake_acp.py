@@ -21,6 +21,7 @@ _next = [1000]
 _seen = []  # notifications the client sent while a request waited for its answer
 _used = [9000]  # the context's tokens before the first command (the system prompt, tools)
 sessions = 0
+_cwd = {}  # session -> the cwd it was opened or loaded with
 
 
 def out(obj):
@@ -107,6 +108,8 @@ def prompt(rid, p):
                         {"optionId": "no", "name": "Reject", "kind": "reject_once"}]})
         chosen = (ans.get("result") or {}).get("outcome", {}).get("optionId")
         marks.append("[pushed]" if chosen == "yes" else "[not pushed]")
+    if "where" in text.lower():  # the folder it was started in and the one the session was opened with
+        marks += [f"[in {os.path.basename(os.getcwd())}]", f"[session in {os.path.basename(_cwd.get(sid, ''))}]"]
     if "env" in text.lower():  # what the client set for this process
         marks.append(f"[env {os.environ.get('AIRVIBE_FAKE_ENV', '-')}]")
     if "file" in text.lower():
@@ -143,9 +146,11 @@ for line in sys.stdin:
             out({"id": rid, "error": {"code": -32000, "message": "Authentication required"}})
         else:
             sessions += 1
+            _cwd[f"fake-acp-{sessions:04d}"] = p.get("cwd", "")
             out({"id": rid, "result": {"sessionId": f"fake-acp-{sessions:04d}"}})
     elif method == "session/load":
         if str(p.get("sessionId", "")).startswith("fake-acp"):
+            _cwd[p["sessionId"]] = p.get("cwd", "")
             chunk(p["sessionId"], "an old reply, replayed")  # history replay: the client must not show it
             out({"id": rid, "result": {}})
         else:

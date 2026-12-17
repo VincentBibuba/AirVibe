@@ -65,6 +65,106 @@ def test_parse_command(text, want):
     assert parse_command(text) == want
 
 
+@pytest.mark.parametrize("text", [
+    "2番目の関数を直して", "2番めの引数を消して", "3番線の時刻表を出して", "2番地の表示を直して",
+    "2号线的数据有问题", "二号线换成红色", "2号楼的地图加载不出来", "3号机的日志看一下", "1號樓的資料",
+    "2号之前要上线", "5号下午发版",
+    "切换到2号线的数据", "关掉2号楼的开关",
+    "session 2's log is empty", "session 2 is stuck, look at it", "number one priority is the login page",
+    "No one uses this function, delete it",
+])
+def test_a_number_inside_another_word_or_a_date_is_not_an_address(text):
+    assert parse_command(text) == ("last", None, text)
+
+
+@pytest.mark.parametrize("text,want", [
+    ("2号线上环境看一下", ("to", 2, "线上环境看一下")),
+    ("2番テストを回して", ("to", 2, "テストを回して")),
+    ("2番、目次を直して", ("to", 2, "目次を直して")),
+    ("2号，楼层数据改一下", ("to", 2, "楼层数据改一下")),
+    ("切到2号线上环境看一下", ("to", 2, "线上环境看一下")),
+    ("number two, is the build green", ("to", 2, "is the build green")),
+    ("No. 2, run the tests", ("to", 2, "run the tests")),
+    ("no 2 run the tests", ("to", 2, "run the tests")),
+])
+def test_an_address_before_such_a_word_still_counts(text, want):
+    assert parse_command(text) == want
+
+
+@pytest.mark.parametrize("text,want", [
+    # digits, Chinese, Japanese, English words, up to 100
+    ("10号，跑测试", ("to", 10, "跑测试")), ("十号，跑测试", ("to", 10, "跑测试")), ("十二號，跑測試", ("to", 12, "跑測試")),
+    ("二十三号 看一下日志", ("to", 23, "看一下日志")), ("一百号，跑测试", ("to", 100, "跑测试")),
+    ("12番、テストを回して", ("to", 12, "テストを回して")), ("十二番、テストを回して", ("to", 12, "テストを回して")),
+    ("二番、テストを回して", ("to", 2, "テストを回して")), ("１２番、テストを回して", ("to", 12, "テストを回して")),
+    ("タスク2、テストを回して", ("to", 2, "テストを回して")), ("タスク十二、テストを回して", ("to", 12, "テストを回して")),
+    ("session 12, run the tests", ("to", 12, "run the tests")), ("number twelve run the tests", ("to", 12, "run the tests")),
+    ("session twenty-three: run the tests", ("to", 23, "run the tests")),
+    ("number twenty three, run the tests", ("to", 23, "run the tests")), ("No. 12, run it", ("to", 12, "run it")),
+    ("session one hundred, run the tests", ("to", 100, "run the tests")),
+    # "task N" before a pause or the end
+    ("task two, run the tests", ("to", 2, "run the tests")), ("Task 2. Run the tests", ("to", 2, "Run the tests")),
+    ("task 1: fix the login page", ("to", 1, "fix the login page")), ("Task twelve", ("to", 12, "")),
+    ("task zero, check the logs", ("to", 0, "check the logs")),
+    # as the speech engines write them (real engine, synthetic voices, 2026-12-16)
+    ("Task1, run the tests.", ("to", 1, "run the tests.")), ("Task 3. Fix the login page.", ("to", 3, "Fix the login page.")),
+    ("一番テストを実行して。", ("to", 1, "テストを実行して。")), ("一番 テスト を 実行 して。", ("to", 1, "テストを実行して。")),
+    ("12 番 を 見せ て。", ("view", 12, "")), ("23 番 リドム を 直 して。", ("to", 23, "リドムを直して。")),
+    # switch, view, close
+    ("切到十二号", ("to", 12, "")), ("12番に切り替えて", ("to", 12, "")), ("タスク2に切り替えて", ("to", 2, "")),
+    ("switch to session twelve and rerun it", ("to", 12, "and rerun it")), ("go to task two", ("to", 2, "")),
+    ("switch to task 2, rerun it", ("to", 2, "rerun it")),
+    ("查看十二号", ("view", 12, "")), ("看看23号的执行过程", ("view", 23, "")), ("12番を見せて", ("view", 12, "")),
+    ("タスク2を見せて", ("view", 2, "")), ("show session twelve", ("view", 12, "")), ("show me task two", ("view", 2, "")),
+    ("关掉十二号", ("close", 12, "")), ("2番を閉じて", ("close", 2, "")), ("12番のセッションを閉じて", ("close", 12, "")),
+    ("タスク2を終了して", ("close", 2, "")), ("close session twelve", ("close", 12, "")), ("close task two", ("close", 2, "")),
+    ("close number 12", ("close", 12, "")),
+])
+def test_numbers_up_to_a_hundred_and_task_n(text, want):
+    assert parse_command(text, known={0, 1, 2, 10, 12, 23, 100}) == want
+
+
+@pytest.mark.parametrize("text", [
+    # ten and up: only a session there is
+    "12号之前上线", "13号，跑测试", "十三号上线", "13番、テストを回して", "session 13 of the log", "task 13, run it",
+    "切到13号", "关掉13号", "close session 13", "查看13号", "switch to session thirteen",
+    # above 100, or no number
+    "101号，跑测试", "一百二十号，跑测试", "关掉一百二十号", "一二号，跑测试", "number one hundred and one, run it",
+    "session one hundred one, run it", "number two hundred, run it", "session 1000, run it",
+    # "task N" inside a sentence
+    "task 2 is broken", "task two needs a test", "Task 2.5 is next", "close task 2 in the tracker", "go to task 2 and fix it",
+    "タスク2のバグを直して", "タスク2を直して", "tasks 1, 2 and 3 are done",
+    # "the most" / "the first"; versions and branches
+    "一番簡単な方法で直して", "一番上を直して", "一番シンプルなコードを残して", "一番ログを吐いているプロセスを止めて",
+    "2 番 目 の 関数 を 直 して。", "タスクにテストを実行して。", "一番目の関数を直して", "十二番目の項目を消して", "切换到3.12", "切换到2分支",
+])
+def test_not_a_session_number(text):
+    assert parse_command(text, known={0, 1, 2, 10, 12, 23, 100}) == ("last", None, text)
+
+
+async def test_ten_sessions_and_more_take_commands_by_number(tmp_path, monkeypatch):
+    from airvibe.vibe import VibeAgent
+
+    sent, events = [], []
+
+    async def fake_send(self, text, images=None):
+        sent.append(text)
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), events.append, lang="en", exe=FAKE)
+    for i in range(1, 101):
+        assert await hub.command(f"new session, job {i}") == i
+    assert await hub.command("session twelve, run the tests") == 12 and sent[-1] == "run the tests"
+    assert await hub.command("new session, one more") is None  # full: said, not sent
+    assert "100 sessions" in events[-1]["text"] and sent[-1] == "run the tests"
+    await hub.command("close task 40")
+    assert await hub.command("new session, one more") == 40  # the free number
+    assert await hub.command("task 40, again") == 40 and sent[-1] == "again"
+    assert wake_gate("40号，跑一下测试", ["Claude"], known=hub.known) == "40号，跑一下测试"
+    assert wake_gate("40号，跑一下测试", ["Claude"]) is None
+    await hub.close()
+
+
 def test_first_sentence():
     assert first_sentence("测试全部通过了。另外我还改了 README。") == "测试全部通过了。"
     assert first_sentence("All 56 tests pass. I also updated the docs.") == "All 56 tests pass."
@@ -303,7 +403,7 @@ async def test_orchestrator_hands_out_work_and_gets_reports(tmp_path):
     assert {e["result"] for e in done if e["agent"] in (1, 2)} == {"Done: 改一下文档", "Done: 补一个测试"}
     first = next(e for e in done if e["agent"] == 0)
     assert "<dispatch" not in first["result"] and "→ **1号**：改一下文档" in first["result"]
-    assert "[status] #1 idle; #2 idle" in first["result"]  # session 0 is told what the workers are doing
+    assert "[status] #1 idle; next new session: #2\n" in first["result"]  # session 0 is told what the workers are doing
     reports = " ".join(e["text"] for e in events if e["type"] == "vibe_user" and e["agent"] == 0)
     assert "[report from #1] (done) task: 改一下文档" in reports and "[report from #2] (done)" in reports
     # the user stays on session 0 all along; the workers show on the board

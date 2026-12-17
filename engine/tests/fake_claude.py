@@ -12,7 +12,8 @@ def out(obj):
     sys.stdout.flush()
 
 
-out({"type": "system", "subtype": "init", "session_id": "fake-session-0001", "apiKeySource": "none", "permissionMode": sys.argv[sys.argv.index("--permission-mode") + 1]})
+RESUMED = sys.argv[sys.argv.index("--resume") + 1] if "--resume" in sys.argv else ""
+out({"type": "system", "subtype": "init", "session_id": RESUMED or "fake-session-0001", "apiKeySource": "none", "permissionMode": sys.argv[sys.argv.index("--permission-mode") + 1]})
 for line in sys.stdin:
     msg = json.loads(line)
     text = msg["message"]["content"]

@@ -112,7 +112,7 @@ also works for agents that are already set up. Any other ACP agent: add its comm
 ### Fewer tokens with Claude Code: session 0
 
 With the Claude Code backend a command that names no session goes to session 0 first (`vibe.orchestrator`,
-on by default); it hands the work to session 1 or 2 and reports back, so one command is three turns. Session 0
+on by default); it hands the work to other sessions and reports back, so one command is three turns. Session 0
 was about half of each command's tokens when measured (two turns of 27,000 to 29,000 tokens around a worker
 turn of about 56,000; the [agents page](../en/agents.md#claude-code) has the numbers). When the user wants to
 spend less:
@@ -121,9 +121,20 @@ spend less:
 airvibe config set vibe.orchestrator false   # applies at once; a command without a number goes to the last session
 ```
 
-Or leave it on and tell the user to name the session ("1号，…", "1番、…", "number one, …"), which skips session 0
+Or leave it on and tell the user to name the session ("1号，…", "1番、…", "task one, …"), which skips session 0
 for that command. Sessions on Codex, Gemini, Antigravity or T3 Code have no session 0; with Orca its command
 bot does that job.
+
+### How many sessions work at once
+
+Session 0 opens more sessions when a request has independent parts. `vibe.max_parallel` is how many may work at the
+same time (1 to 100; tasks over that wait in a queue). `auto`, the default, looks at the free memory when a task
+starts: 0.75 GB per session, 4 GB kept free, never below 2. Each session also uses the plan's limits: on a small plan
+set 2 or 3.
+
+```sh
+airvibe config set vibe.max_parallel 3      # applies at once; auto = by free memory
+```
 
 ### Change the voice
 

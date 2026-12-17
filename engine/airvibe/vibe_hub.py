@@ -2,15 +2,15 @@
 
 People who code by voice run 3-5 agents in parallel; the hard part is routing commands and knowing
 which agent needs attention without looking. Sessions are numbered (1, 2, 3 ...). A command that starts
-with an address ("2号，…", "2番、…", "number two, …") goes to that session; "new session" in zh / ja / en
+with an address ("2号，…", "2番、…", "task two, …"; 0 to 100) goes to that session; "new session" in zh / ja / en
 opens a new one; anything else goes to the session used last. When a session finishes, a spoken
 digest ("2号完成了。…"; with the "播报" switch on) tells the user without looking. Screenshots taken
 with the screenshot key wait and go with the next command that reaches a session.
 
 With ``orchestrator`` on (the default), session 0 takes every command that names no session. It plans,
-hands the work to sessions 1 and 2 (``<dispatch to="1">…</dispatch>`` in its reply), gets each worker's
-result back as a report and tells the user; it does the work itself only when it is trivial or the
-user says so ("0号，…", "你自己做"). "查看1号" / "进入1号查看" only changes which session the overlay
+hands the work to as many sessions as it needs (``<dispatch to="1">…</dispatch>`` in its reply; at most
+``max_parallel`` work at the same time, the rest wait), gets each worker's result back as a report and tells
+the user; it does the work itself only when it is trivial or the user says so ("0号，…", "你自己做"). "查看1号" / "进入1号查看" only changes which session the overlay
 shows; commands still go to session 0.
 
 Other coding agents (Gemini CLI, Antigravity CLI, Codex) can run a session through ACP
@@ -21,11 +21,12 @@ Other coding agents (Gemini CLI, Antigravity CLI, Codex) can run a session throu
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 
 from .acp_agent import AcpAgent, agent_commands, match_agent, resolve, spoken_names, with_model
@@ -33,13 +34,15 @@ from .config import PRODUCT
 from .dictate import parse_type_command
 from .done_voice import confirmation, parse_done_show
 from .llm.types import sign_in_error
+from .memguard import ram_free_now
 from .orca_driver import OrcaAgent, OrcaCli, OrcaTarget, OrcaTargets, match_target
 from .orca_voice import OrcaVoice
+from .spoken_number import CJK, DIGITS, ENGLISH, INVALID, MAX, value
 from .t3_driver import NAME as T3CODE
 from .t3_driver import T3Agent, T3Cli
 from .talk import Talk, TalkSettings, parse_announce_command, parse_talk_command, said
 from .undo import hook_settings, last_change, restore
-from .vibe import OVERLAY_DONE_MAX, VibeAgent, VibeSettings, in_git_repo, workdir_notice
+from .vibe import OVERLAY_DONE_MAX, VibeAgent, VibeSettings, in_git_repo, max_parallel, workdir_notice
 from .waiting import WaitList
 
 # what runs a session: Claude Code itself, an Orca chat or bot, a T3 Code thread, or another agent over ACP
@@ -47,29 +50,47 @@ AnyAgent = VibeAgent | OrcaAgent | T3Agent | AcpAgent
 
 log = logging.getLogger(__name__)
 
-_CN_NUM = {"零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
-_EN_NUM = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
 _SEP = r"[\s,，、。.:：!！]*"
 
 
 def _n(tag: str) -> str:
     """A session number (2 / 二 / two); group names carry a tag because a pattern may use it twice."""
-    return (rf"(?:(?P<d{tag}>\d)|(?P<c{tag}>[零〇一二两三四五六七八九])"
-            rf"|(?P<e{tag}>zero|one|two|three|four|five|six|seven|eight|nine))")
+    return rf"(?:(?P<d{tag}>{DIGITS})|(?P<c{tag}>{CJK})|(?P<e{tag}>{ENGLISH}))"
+
+
+# "task 2" / "タスク2" is said in ordinary commands too ("task 2 is broken"): an address only when a pause or the end
+# of the utterance follows
+_PAUSE = r"(?=\s*(?:[,，、。:：!！．]|\.(?!\d)|$))"
+
+
+def _en(tag: str) -> str:
+    """"session 2" / "number two" / "no. 2", or "task two" before a pause."""
+    return rf"(?:(?:session|number|no\.?)\s*{_n(tag)}|task\s*{_n(tag + 't')}{_PAUSE})"
 
 
 _SESS = r"(?:会话|對話|对话|session|窗口|セッション|会話)"
 
-# "2号，…" / "2番、…" / "number two, …": the rest goes to that session
+# The word that makes a number a session's, not one that is part of another word or a date: "2番目の関数" (the second
+# function), "2号线" (a metro line), "2号之前" (before the 2nd), "session 2's log" are ordinary text. Taken as an
+# address they reached session 2 with their start cut off.
+_BAN = r"番(?![目め線手街地館組を]|煎じ|弟子|出口|窓口)"
+_HAO = (r"(?:号|號)(?![楼樓机機门門店院馆館厅廳桌车車位字]|[线線](?!上)"
+        r"|\s*(?:之前|以前|之后|之後|以后|以後|凌晨|早上|上午|中午|下午|晚上|当天|當天|那天))")
+_NOT_EN = r"(?!['’]s\b|\s+(?:is|was|has|of|and|or|priority|reason)\b)"
+
+# "2号，…" / "2番、…" / "number two, …" / "task two, …": the rest goes to that session. A kanji number before 番 needs a
+# pause ("一番簡単な方法で" is "the simplest way"), and so does タスク. SenseVoice writes "1番、テストを実行して" as
+# "一番テストを実行して": one noun and one を after it are taken as a command too.
+_ICHIBAN = r"番(?:" + _PAUSE + r"|(?=\s*(?![上下左右前後端最奥先中外内目手])[一-龯ァ-ヶーA-Za-z0-9]+\s*を[^を]*$))"
 _ADDRESS = re.compile(
-    r"^\s*(?:(?P<d>\d)\s*(?:号|號|番)|(?P<c>[零〇一二两三四五六七八九])\s*号|"
-    r"(?:number|session|no\.?)\s*(?P<e>\d|zero|one|two|three|four|five|six|seven|eight|nine)\b)" + _SEP,
-    re.IGNORECASE)
+    rf"^\s*(?:(?P<d>{DIGITS})\s*(?:{_HAO}|{_BAN})|(?P<c>{CJK})\s*(?:{_HAO}|{_ICHIBAN})|タスク\s*{_n('1')}{_PAUSE}|"
+    rf"(?:number|session|no\.|no(?=\s*\d))\s*(?P<e>{DIGITS}|{ENGLISH})(?![.:]\d){_NOT_EN}|task\s*{_n('2')}{_PAUSE})"
+    + _SEP, re.IGNORECASE)
 # "切到2号" / "回到三号会话" / "2番に切り替えて" / "switch to session 2": select it (rest, if any, goes there)
 _SWITCH = re.compile(
-    r"^\s*(?:(?:切换到|切换|切到|换到|转到|回到)\s*第?\s*" + _n("1") + r"\s*(?:号|號)?\s*" + _SESS + r"?"
-    r"|" + _n("2") + r"\s*番(?:の" + _SESS + r")?(?:に|へ)(?:切り替えて|戻って|移って|切り替え)"
-    r"|(?:switch|go|back|change)\s+to\s+(?:session|number|no\.?)\s*" + _n("3") + r"\b)" + _SEP,
+    r"^\s*(?:(?:切换到|切换|切到|换到|转到|回到)\s*第?\s*" + _n("1") + r"\s*(?:" + _HAO + r"|(?!号|號|[.:]\d|\s*分支))\s*" + _SESS + r"?"
+    r"|(?:タスク\s*" + _n("2") + "|" + _n("4") + r"\s*番(?:の" + _SESS + r")?)(?:に|へ)(?:切り替えて|戻って|移って|切り替え)"
+    r"|(?:switch|go|back|change)\s+to\s+" + _en("3") + r")" + _SEP,
     re.IGNORECASE)
 # "新开一个会话" / "切换到新会话" / "换个新会话" / "新しいセッションに切り替えて" / "new session" / "new chat"
 # The speech model hears "会话" as "绘画" / "会画" and "new session" as "news session" (real-device runs,
@@ -85,10 +106,11 @@ _NEW = re.compile(
 # "放弃当前会话" / "关掉2号" / "このセッションを閉じて" / "close this session": close it
 _CLOSE = re.compile(
     r"^\s*(?:(?:关掉|关闭|结束|放弃|丢掉|扔掉|退出)\s*(?:当前|这个|现在|目前)?的?\s*"
-    r"(?:" + _n("1") + r"\s*(?:号|號)\s*" + _SESS + r"?|" + _SESS + r")"
+    r"(?:" + _n("1") + r"\s*" + _HAO + r"\s*" + _SESS + r"?|" + _SESS + r")"
     r"|(?:この|今の)?(?:セッション|会話)を(?:閉じて|終了して|破棄して|閉じる)"
-    r"|(?:close|end|drop|discard|kill|quit)\s+(?:this|the\s+current|current|the)?\s*(?:session|chat)"
-    r"(?:\s+(?:number\s+)?" + _n("2") + r")?)" + _SEP,
+    r"|(?:タスク\s*" + _n("3") + "|" + _n("4") + r"\s*番(?:の" + _SESS + r")?)を(?:閉じて|終了して|破棄して|閉じる)"
+    r"|(?:close|end|drop|discard|kill|quit)\s+(?:(?:this|the\s+current|current|the)?\s*(?:session|chat)"
+    r"(?:\s+(?:number\s+)?" + _n("2") + r")?|number\s*" + _n("5") + r"|task\s*" + _n("6") + _PAUSE + "))" + _SEP,
     re.IGNORECASE)
 
 
@@ -101,34 +123,43 @@ _VIEW = re.compile(
     r"^\s*(?:请|帮我|让我|我要|我想)?\s*(?:(?:进入|查看|看看|看一下|看|打开|显示)\s*第?\s*" + _n("1")
     + r"\s*(?:号|號)\s*" + _SESS + r"?" + _LOOK_TAIL
     + r"|(?:回到|返回|切回|查看|看看?|进入)\s*(?P<orch>主控|总控|调度|orchestrator)"
-    r"|" + _n("2") + r"\s*番(?:の" + _SESS + r")?を?(?:見せて|表示して|見る)"
-    r"|(?:show|view|open|watch)\s+(?:me\s+)?(?:session|number|no\.?)\s*" + _n("3") + r"\b)"
+    r"|(?:タスク\s*" + _n("2") + "|" + _n("4") + r"\s*番(?:の" + _SESS + r")?)を?(?:見せて|表示して|見る)"
+    r"|(?:show|view|open|watch)\s+(?:me\s+)?(?:session|number|no\.?|task)\s*" + _n("3") + r")"
     r"\s*(?:吧|一下)?\s*[。．.!！?？]*\s*$",
     re.IGNORECASE)
 
 
 def _num(m: re.Match) -> int | None:
+    """The session number in a match; None when it names none, INVALID when it is not one of 0 to 100."""
     if m.groupdict().get("orch"):
         return 0
     raw = next((v for k, v in m.groupdict().items() if v and k[0] in "dce"), None)
-    if not raw:
-        return None
-    if raw.isdigit():
-        return int(raw)
-    n = _CN_NUM.get(raw)
-    return n if n is not None else _EN_NUM.get(raw.lower())
+    return value(raw) if raw else None
 
 
-def parse_command(text: str) -> tuple[str, int | None, str]:
-    """-> (action, session number or None, remaining text). action is "view", "new", "to", "close" or "last"."""
-    m = _VIEW.match(text)
-    if m:
-        return "view", _num(m), ""
-    for action, pattern in (("close", _CLOSE), ("new", _NEW), ("to", _SWITCH), ("to", _ADDRESS)):
-        m = pattern.match(text)
+def _tight(text: str) -> str:
+    """Japanese without the spaces SenseVoice puts between its words ("12 番 を 見せ て")."""
+    if not re.search(r"[ぁ-ゟ]", text):
+        return text
+    return re.sub(r"(?<=[ぁ-ヿ一-龯])\s+(?=[ぁ-ヿ一-龯])|(?<=\d)\s+(?=番)", "", text)
+
+
+def _is_session(n: int | None, known: Collection[int]) -> bool:
+    """1 to 9 may name a session that is not open yet; 10 and up only one that is ("12号之前上线" is a date)."""
+    return n is None or 0 <= n < 10 or (n != INVALID and n in known)
+
+
+def parse_command(text: str, known: Collection[int] = ()) -> tuple[str, int | None, str]:
+    """-> (action, session number or None, remaining text). action is "view", "new", "to", "close" or "last".
+    ``known``: the sessions there are; a number of 10 or more that is not one of them is ordinary text."""
+    said = _tight(text)
+    for action, pattern in (("view", _VIEW), ("close", _CLOSE), ("new", _NEW), ("to", _SWITCH), ("to", _ADDRESS)):
+        m = pattern.match(said)
         if m and m.group(0).strip():
             n = _num(m)
-            return action, n, text[m.end():].strip()
+            if not _is_session(n, known):
+                break
+            return action, n, said[m.end():].strip()
     return "last", None, text.strip()
 
 
@@ -176,7 +207,7 @@ _PUNCT = " ,，、。.:：!！?？"
 START_ONLY = {"cloud"}
 
 
-def wake_gate(text: str, wake_words, *, recent: bool = False) -> str | None:
+def wake_gate(text: str, wake_words, *, recent: bool = False, known: Collection[int] = ()) -> str | None:
     """Always-on mic: the command inside ``text``; "" for a bare wake word (listen for the command next);
     None when it was not meant for the assistant.
 
@@ -185,7 +216,7 @@ def wake_gate(text: str, wake_words, *, recent: bool = False) -> str | None:
     "帮我跑一下测试，克劳德"; the wake word is removed). With no wake words configured everything is accepted.
     """
     text = text.strip()
-    if not wake_words or recent or parse_command(text)[0] != "last":
+    if not wake_words or recent or parse_command(text, known)[0] != "last":
         return text
     lead = _LEAD.match(text)  # matches every text (all of it is optional)
     body = text[lead.end() if lead else 0:]
@@ -245,22 +276,35 @@ def first_sentence(text: str, limit: int = 80) -> str:
 
 
 ORCH = 0  # the orchestrator's session number
-WORKERS = (1, 2)
+# Auto limit on sessions working at once ([vibe] max_parallel = "auto"). One Claude Code session with its children
+# took 0.3 GB without MCP servers and 0.75 GB with the owner's (19 processes), measured 2026-12-16.
+SESSION_GB = 0.75
+KEEP_FREE_GB = 4.0  # left for everything else on the computer
+AUTO_MIN = 2  # always allowed, whatever is free
+IDLE_LISTED = 12  # idle sessions named in the [status] line, the last used first
+START_S = 20.0  # a session started this recently may not have taken its memory yet: it is counted as if it will
 
-ORCH_PROMPT = """You are session 0 (0号), the orchestrator of the user's voice coding sessions in AirVibe. The user \
+ORCH_PROMPT = """You are session 0, the orchestrator of the user's voice coding sessions in AirVibe. The user \
 talks to you by voice: the text is a speech transcript and may contain recognition errors; read it for meaning. \
-Sessions 1 and 2 (1号, 2号) are separate Claude Code sessions that do the work. Session 1 works in this directory; \
-session 2 works in its own git worktree when this is a git repository (otherwise also here).
+Sessions 1, 2, 3 ... are separate coding agent sessions that do the work. Session 1 works in this directory; each session from 2 on works in its own git worktree when this is a git repository (otherwise also here), \
+so it does not see what another session changed until the user merges that.
 
 Your job is to plan, assign and report, not to do the work. Split the request into tasks and assign each one by \
 putting a block in your reply:
 <dispatch to="1">complete, self-contained instructions</dispatch>
 Start each block with one short line naming the task (it becomes the task's title on the status board), then \
 the details. A worker cannot see this conversation: say what to do, where (paths), the constraints, and how to \
-check the result. \
-Give independent tasks to different sessions so they run in parallel; never let two sessions edit the same files \
-at once (give dependent steps to the same session, or wait for the report). Each message starts with a [status] \
-line saying what each session is doing; prefer an idle one (a busy session queues the task).
+check the result.
+
+Each message starts with a [status] line: the sessions there are, what each is doing, and the number of the next new \
+session. Dispatching to that number opens it.
+
+Use as few sessions as the request needs: one for each part that is truly independent of the others (other files, and \
+no part needs another's result), so that they run in parallel, also when the parts are small. Parts that touch the \
+same files or build on each other go to one session. Reuse idle sessions first and open new ones only for what is left. \
+Never let two sessions edit the same files at once: give dependent steps to the same session, or wait for the report. \
+A busy session queues the task, and when more sessions have work than this computer runs at once, the rest wait and \
+start by themselves: do not dispatch them again.
 
 Do it yourself only when it is trivial (answering from what you already know, one quick look at a file or a \
 status check) or when the message carries [do it yourself]: then do the work yourself and do not dispatch.
@@ -271,14 +315,15 @@ While other sessions are still working, report only what has come back and wait 
 or take over a task that a session is still working on.
 
 Your replies appear on a small overlay and may be read aloud: keep them short, no tables, and reply in the \
-user's language. Say which session got which task in a few words (e.g. "1号去改登录页，2号补测试")."""
+user's language. Say which session got which task in a few words, in that language (to an English speaker "Session 1 \
+does the login page, session 2 the tests", in Chinese "1号去改登录页，2号补测试", in Japanese "1番はログイン画面、2番はテスト")."""
 
-_DISPATCH = re.compile(r"<dispatch\s+to\s*=\s*[\"']?#?(\d)[\"']?\s*>(.*?)</dispatch\s*>", re.DOTALL | re.IGNORECASE)
-_DISPATCH_SHOWN = re.compile(r"<dispatch\s+to\s*=\s*[\"']?#?(\d)[\"']?\s*>(.*?)(?:</dispatch\s*>|$)",
+_DISPATCH = re.compile(r"<dispatch\s+to\s*=\s*[\"']?#?(\d{1,3})[\"']?\s*>(.*?)</dispatch\s*>", re.DOTALL | re.IGNORECASE)
+_DISPATCH_SHOWN = re.compile(r"<dispatch\s+to\s*=\s*[\"']?#?(\d{1,3})[\"']?\s*>(.*?)(?:</dispatch\s*>|$)",
                              re.DOTALL | re.IGNORECASE)
 _DISPATCH_OPEN = re.compile(r"<(?:d(?:i(?:s(?:p(?:a(?:t(?:c(?:h[^>]*)?)?)?)?)?)?)?)?$", re.IGNORECASE)  # a tag still streaming in
 # "0号，…" / "让0号自己做" / "你自己来" / "不用委派" / "自分でやって" / "do it yourself": the orchestrator does it
-_SELF = re.compile(r"^\s*[0零〇]\s*号|[0零〇]\s*号\s*(?:自己|亲自|来做|来执行|执行)|你(?:自己|亲自)(?:来|做|执行|干|弄|处理)"
+_SELF = re.compile(r"^\s*[0零〇]\s*号|(?<!\d)[0零〇]\s*号\s*(?:自己|亲自|来做|来执行|执行)|你(?:自己|亲自)(?:来|做|执行|干|弄|处理)"
                    r"|不用(?:委派|分配|派)|自分で(?:やって|実行して|やる)|do it yourself", re.IGNORECASE)
 ASSIGNED = {"zh": "→ **{n}号**：{task}", "ja": "→ **{n}番**：{task}", "en": "→ **#{n}**: {task}"}
 
@@ -305,8 +350,7 @@ def parse_ask(text: str) -> tuple[str, list[str]] | None:
 # "撤销上一步" / "撤回刚才的修改" / "1号，撤销" / "元に戻して" / "undo (that)": the whole utterance. Also as the
 # speech engine mishears it ("撤销上诉。", "撤消上一部": where it went to the agent instead)
 _UNDO = re.compile(
-    r"^\s*(?:(?P<d>\d)\s*(?:号|號|番)|(?P<c>[零〇一二两三四五六七八九])\s*号|(?:number|session)\s*(?P<e>\d))?\s*[,，、]?\s*"
-    r"(?:(?:请|帮我)?(?:撤销|撤消|撤回|回退|还原)(?:一下)?"
+    r"^\s*(?:(?:请|帮我)?(?:撤销|撤消|撤回|回退|还原)(?:一下)?"
     r"(?:上一?[步部布不补]|上[诉速述]|刚才的?(?:修改|改动|那一步)?|最后一步)?"
     r"|(?:さっきの(?:変更)?を?)?(?:元に戻して|取り消して)|undo(?:\s+(?:that|it|the\s+last\s+(?:step|change)))?)"
     r"\s*(?:吧|了)?\s*[。．.!！]*\s*$", re.IGNORECASE)
@@ -323,13 +367,18 @@ BUSY_UNDO = {"zh": "{n}号还在执行，等它停下再撤销", "ja": "{n}番�
              "en": "Session {n} is still working: undo once it stops"}
 
 
-def parse_undo(text: str) -> tuple[bool, int | None] | None:
+FULL = {"zh": "已经有 {max} 个会话了，先关掉几个再开新的", "zh-Hant": "已經有 {max} 個會話了，先關掉幾個再開新的",
+        "ja": "セッションはすでに {max} 個あります。いくつか閉じてから新しく開いてください",
+        "en": "There are already {max} sessions: close some before opening a new one"}
+
+
+def parse_undo(text: str, known: Collection[int] = ()) -> tuple[bool, int | None] | None:
     """An undo command -> (True, session number or None for "whichever changed files last"); else None."""
-    m = _UNDO.match(text or "")
-    if not m:
+    text = _tight(text or "")
+    m = _ADDRESS.match(text)
+    n = _num(m) if m else None
+    if not _is_session(n, known) or not _UNDO.match(text[m.end() if m else 0:]):
         return None
-    raw = m.group("d") or m.group("c") or m.group("e")
-    n = None if raw is None else (int(raw) if raw.isdigit() else _CN_NUM.get(raw))
     return True, n
 
 
@@ -419,8 +468,10 @@ class VibeHub(OrcaVoice):
         self.queued: dict[int, list[str]] = {}  # waiting for that worker to finish its current task
         self.reports: list[str] = []  # workers' results waiting for the orchestrator to be free
         self._starting: set[int] = set()  # a send is on its way (the agent is not busy yet)
+        self._started: dict[int, float] = {}  # when each session last got a task (monotonic), for the auto limit
         self._tasks: set[asyncio.Task] = set()
         self._report_timer: asyncio.TimerHandle | None = None
+        self._idle: dict[int, asyncio.TimerHandle] = {}  # when an idle session's process ends (_release)
         self.usage: dict[str, float] = {}  # plan usage per window (five_hour, seven_day), from Claude Code
         self._warned_usage = False
         # what waits on the user, for the overlay's ❓ notice and the ask sound (airvibe.waiting)
@@ -494,15 +545,15 @@ class VibeHub(OrcaVoice):
             self.status[n] = {"agent": n, "state": "idle", "summary": "", "tool": "", "worktree": "", "backend": name}
         if n not in self.agents and name in self._acp_cmds:
             cmd = with_model(name, self._acp_cmds[name], self.settings.gemini_model)
+            wt = self._worktree(n)
             self.agents[n] = AcpAgent(self.settings, lambda ev, n=n: self._on_event(n, ev), name, cmd,
-                                      system_prompt=WORKER_PROMPT.format(n=n), permissions=self.settings.acp_permissions)
+                                      system_prompt=WORKER_PROMPT.format(n=n), permissions=self.settings.acp_permissions,
+                                      worktree=wt)
             if n in self.resume_ids:
                 self.agents[n].resume_id = self.resume_ids.pop(n)
-            self.status[n] = {"agent": n, "state": "idle", "summary": "", "tool": "", "worktree": "", "backend": name}
+            self.status[n] = {"agent": n, "state": "idle", "summary": "", "tool": "", "worktree": wt, "backend": name}
         if n not in self.agents:
-            # Session 1 works in the project itself; parallel sessions get their own worktree so two
-            # agents editing the same repository never trample each other's files.
-            wt = f"vibe-{n}" if n > 1 and self.settings.worktrees and in_git_repo(self.settings.cwd) else ""
+            wt = self._worktree(n)
             orch = n == ORCH and self.orchestrating
             claude = VibeAgent(self.settings, lambda ev, n=n: self._on_event(n, ev), exe=self.exe, worktree=wt,
                                system_prompt=ORCH_PROMPT if orch else WORKER_PROMPT.format(n=n),
@@ -514,6 +565,11 @@ class VibeHub(OrcaVoice):
                 self.agents[n].resume_id = self.resume_ids.pop(n)
             self.status[n] = {"agent": n, "state": "idle", "summary": "", "tool": "", "worktree": wt}
         return self.agents[n]
+
+    def _worktree(self, n: int) -> str:
+        """Session 1 works in the project itself; parallel sessions get their own worktree so two agents editing the
+        same repository never trample each other's files."""
+        return f"vibe-{n}" if n > 1 and self.settings.worktrees and in_git_repo(self.settings.cwd) else ""
 
     def _on_event(self, n: int, ev: dict) -> None:
         st = self.status.setdefault(n, {"agent": n, "state": "idle", "summary": "", "tool": ""})
@@ -554,6 +610,8 @@ class VibeHub(OrcaVoice):
                     self._notify(f"{PRODUCT} · " + text)
             elif warn and top < warn:
                 self._warned_usage = False
+        if t == "vibe_session" and "worktree" in ev:  # an ACP agent: "" when git could not make one
+            st["worktree"] = ev["worktree"]
         if t == "vibe_state":
             st["state"] = ev["state"]
         elif t == "vibe_user" and ev["text"].startswith("[report from"):  # workers reporting: not a new task for 0
@@ -592,9 +650,7 @@ class VibeHub(OrcaVoice):
             self._ask(n, asking, quiet=t == "vibe_done" and read)
         if t in ("vibe_state", "vibe_user", "vibe_tool", "vibe_done", "vibe_error"):
             self._board()
-        if not self.orchestrating:
-            pass
-        elif orch and t == "vibe_done":
+        if orch and t == "vibe_done":
             for k, task in dispatched:
                 if k != ORCH:
                     self.assign(k, task)
@@ -602,6 +658,8 @@ class VibeHub(OrcaVoice):
         elif n != ORCH and (t == "vibe_done" or (t == "vibe_error" and agent and not agent.busy)):
             if st.get("asking"):  # waiting for the user's answer: the task is not done, nothing to report yet
                 pass
+            elif self.assigned.get(n) and not self.orchestrating:  # "恢复任务" with session 0 off: no one to report to
+                self.assigned[n].pop(0)
             elif self.assigned.get(n):  # a task from the orchestrator ended: report back
                 task = self.assigned[n].pop(0)
                 if t == "vibe_done":
@@ -612,8 +670,9 @@ class VibeHub(OrcaVoice):
                 self.reports.append(f"[report from #{n}] ({head}) task: {task_label(task, 60)}\nresult: {body}")
                 self.emit({"type": "vibe_report", "from": n, "to": ORCH, "ok": head == "done", "task": task_label(task, 60)})
                 self._flush_reports()
-            if self.queued.get(n):
-                self._start(n, self.queued[n].pop(0))
+            self.start_waiting()
+        if t in ("vibe_done", "vibe_error"):
+            self._idle_later(n)
         if (t == "vibe_done" and not asking) or (t == "vibe_error" and agent and not agent.busy):
             self._maybe_notify(n, t, ev)
         if t == "vibe_done" and ev.get("needs_you") and self.orca:  # a chat AirVibe talks to stopped for the user
@@ -768,15 +827,23 @@ class VibeHub(OrcaVoice):
     def _orch_message(self, text: str) -> str:
         """What session 0 gets for a command: the workers' state first, and whether to do it itself."""
         parts = []
-        for k in sorted({*WORKERS, *(a for a in self.agents if a != ORCH)}):
-            st = self.status.get(k, {})
-            busy = st.get("state") == "working" or k in self._starting
+        sessions = sorted({1, *self.known} - {ORCH})
+        idle = [k for k in sessions if not self._works(k) and not self.queued.get(k)]
+        idle.sort(key=lambda k: -self.status.get(k, {}).get("ended", 0))  # only the last used ones are named
+        for k in sessions:
+            if k in idle[IDLE_LISTED:]:
+                continue
+            st, busy = self.status.get(k, {}), self._works(k)
             line = f"#{k}" + (f" [{st['backend']}]" if st.get("backend") else "") + f" {'working' if busy else 'idle'}"
             if st.get("task"):
                 line += f" ({'on' if busy else 'last'}: {st['task']})"
             if self.queued.get(k):
                 line += f", {len(self.queued[k])} queued"
             parts.append(line)
+        if len(idle) > IDLE_LISTED:
+            parts.append(f"{len(idle) - IDLE_LISTED} more idle")
+        new = self._next_free()
+        parts.append(f"next new session: #{max(new, 2)}" if new not in self.known else "no new session: all numbers are in use")
         head = "[status] " + "; ".join(parts)
         top, window = self._usage_top()
         if self._budget("stop"):
@@ -802,6 +869,7 @@ class VibeHub(OrcaVoice):
         if track:
             self.assigned.setdefault(n, []).append(text)
         self._starting.add(n)
+        self._started[n] = time.monotonic()
 
         async def go() -> None:
             try:
@@ -814,6 +882,55 @@ class VibeHub(OrcaVoice):
 
         self._spawn(go())
         self._board()
+
+    def _works(self, n: int) -> bool:
+        a = self.agents.get(n)
+        return n in self._starting or bool(a and a.busy)
+
+    def _room(self) -> bool:
+        """One more session may start working now (``max_parallel``; near the plan's limit only one works)."""
+        working = [k for k in {*self.agents, *self._starting} if k != ORCH and self._works(k)]
+        if self._budget("tight") and not self._fallback():
+            return not working
+        limit = max_parallel(self.settings.max_parallel)
+        if limit:
+            return len(working) < limit
+        if len(working) < AUTO_MIN:
+            return True
+        now = time.monotonic()
+        young = sum(now - self._started.get(k, -START_S) < START_S for k in working)
+        return ram_free_now() - SESSION_GB * (young + 1) >= KEEP_FREE_GB
+
+    def start_waiting(self) -> None:
+        """Start waiting tasks, oldest first, as far as their session is free and one more may work. A session
+        that waits for the user's answer keeps its queue until it has it."""
+        for n in list(self.queued):
+            if not self.queued[n]:
+                del self.queued[n]
+            elif not self._works(n) and not self.status.get(n, {}).get("asking") and self._room():
+                self._start(n, self.queued[n].pop(0))
+
+    IDLE_RELEASE_S = 600.0  # a session idle this long gives its agent process (0.2-0.7 GB) back
+
+    def _idle_later(self, n: int) -> None:
+        if timer := self._idle.pop(n, None):
+            timer.cancel()
+        with contextlib.suppress(RuntimeError):  # no event loop (tests that only feed events)
+            self._idle[n] = asyncio.get_running_loop().call_later(self.IDLE_RELEASE_S, lambda: self._spawn(self._release(n)))
+
+    async def _release(self, n: int) -> None:
+        """End the process of a session that has been idle; its next command continues the conversation. Not while it
+        works, waits for an answer or has tasks to come; Orca and T3 Code keep their own processes."""
+        self._idle.pop(n, None)
+        release = getattr(self.agents.get(n), "release", None)
+        if release is None or self._works(n):  # the end of its work sets the time again
+            return
+        if (self.status.get(n, {}).get("asking") or f"agent:{n}" in self.waiting.keys or self.queued.get(n)
+                or self.assigned.get(n) or (n == ORCH and self._in_flight())):
+            self._idle_later(n)
+        elif await release():
+            log.info("session %s idle for %.0f s: its process ended, the conversation stays", n, self.IDLE_RELEASE_S)
+            self.start_waiting()  # there is more memory now
 
     def _usage_top(self) -> tuple[float, str]:
         if not self.usage:
@@ -869,8 +986,10 @@ class VibeHub(OrcaVoice):
         return n
 
     def assign(self, n: int, task: str) -> None:
-        """Give a worker a task from the orchestrator (queued while that worker is busy). Near the plan's
-        usage limit: one worker at a time, then nothing new at all."""
+        """Give a worker a task from the orchestrator (queued while that worker is busy or as many as may work do).
+        Near the plan's usage limit: one worker at a time, then nothing new at all."""
+        if not 0 < n <= MAX:  # no such session: the next new one, so that the task is not lost
+            n = self._next_free()
         if self._budget("stop"):
             top, window = self._usage_top()
             self.emit({"type": "vibe_error", "agent": n, "error": PAUSED.get(self.lang, PAUSED["en"]).format(
@@ -887,7 +1006,7 @@ class VibeHub(OrcaVoice):
             if busy is not None:  # run it after the busy worker's task instead of in parallel
                 n = busy
         agent = self._agent(n)
-        queued = bool(agent.busy or n in self._starting or self.queued.get(n))
+        queued = bool(agent.busy or n in self._starting or self.queued.get(n)) or not self._room()
         self.emit({"type": "vibe_dispatch", "from": ORCH, "to": n, "task": task_label(task, 60), "text": task[:2000],
                    "queued": queued})
         if queued:
@@ -952,7 +1071,7 @@ class VibeHub(OrcaVoice):
             count = self.resume_tasks()
             self.emit({"type": "vibe_restore", "count": 0, "text": RESUMED.get(self.lang, RESUMED["en"]).format(count=count)})
             return None
-        undo = parse_undo(text) if self.undo_dir else None
+        undo = parse_undo(text, self.known) if self.undo_dir else None
         if undo is not None:  # "撤销上一步" / "1号，撤销": put back the files the last step changed
             await self.undo(undo[1])
             return None
@@ -973,7 +1092,7 @@ class VibeHub(OrcaVoice):
         elif acp:  # "Gemini，…" / "让 Codex 来，…": a session of that agent (ACP)
             action, n, rest = "to", self._bind_acp(acp[0]), acp[1]
         else:
-            action, n, rest = parse_command(text)
+            action, n, rest = parse_command(text, self.known)
         if self.orca and not named and action == "last" and rest and self.answer_to is not None:
             # a chat or bot asked and it was read out: a command that names no target is the answer
             images, self.shots = self.shots, []
@@ -992,15 +1111,16 @@ class VibeHub(OrcaVoice):
                 self._board()
                 return self.current
             # "close this one, (open a new one and) do X": X goes to a fresh session
-            action, n, rest2 = parse_command(rest)
+            action, n, rest2 = parse_command(rest, self.known)
             if action == "last":
                 action, rest = "new", rest.lstrip("再然后并且和").strip()
             else:
                 rest = rest2
-        if action == "new" and self.orca:
+        if action == "new":
+            if len(self.known - {ORCH}) >= MAX:
+                self._tell(FULL.get(self.lang, FULL["en"]).format(max=MAX))
+                return None
             n = self._next_free()
-        elif action == "new":
-            n = max((k for k in self.agents if k != ORCH), default=0) + 1
         elif action == "to":
             n = self.current if n is None else n
             if self.orchestrating and n == ORCH and rest:  # "0号，…": the orchestrator does it itself
@@ -1026,9 +1146,16 @@ class VibeHub(OrcaVoice):
                 self.emit({"type": "vibe_shots", "count": 0})
         return n
 
+    @property
+    def known(self) -> set[int]:
+        """The sessions there are, also those waiting to be resumed after a restart."""
+        return {*self.agents, *self.targets, *self.resume_ids, *self.status, *self.backends}
+
     def _next_free(self) -> int:
-        """A session number nothing uses yet, also counting sessions waiting to be resumed after a restart."""
-        return max([*self.agents, *self.targets, *self.resume_ids, *self.status, *self.backends, 0]) + 1
+        """A session number nothing uses yet: after the highest one, or once that is 100 the lowest free one."""
+        known = self.known
+        n = max(known, default=0) + 1
+        return n if n <= MAX else next((k for k in range(1, MAX) if k not in known), MAX)
 
     def _bind(self, target: OrcaTarget) -> int:
         """The session number of an Orca bot or chat: the one it already has, else a new one."""
@@ -1134,6 +1261,7 @@ class VibeHub(OrcaVoice):
         if not self.agents:
             self.current = ORCH if self.zero_first else 1
         self._board()
+        self.start_waiting()  # a session that worked is gone: another may start
 
     async def _poll_now(self) -> None:
         try:
@@ -1149,6 +1277,9 @@ class VibeHub(OrcaVoice):
         if self._report_timer is not None:
             self._report_timer.cancel()
             self._report_timer = None
+        for timer in self._idle.values():
+            timer.cancel()
+        self._idle.clear()
         for task in list(self._tasks):
             task.cancel()
         await asyncio.gather(*(a.close() for a in self.agents.values()))

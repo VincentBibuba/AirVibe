@@ -74,7 +74,7 @@ body.talking .vtext { max-height: 18em; }
 .vsession { font-size: calc(11px * var(--text, 1)); color: var(--muted); font-family: var(--mono); }
 .vsession:empty { display: none; }
 
-body.mode-vibe #vibe { display: grid !important; border-top: 0; }
+body.mode-vibe #vibe { display: flex !important; flex-direction: column; border-top: 0; }
 /* "原样输入": dictation types exactly what was heard; lit while on, so it is never on by surprise */
 #btnVerbatim.on { background: var(--answer); color: #111; border-color: var(--answer); font-weight: 700; opacity: 1; }
 
@@ -82,8 +82,8 @@ body.mode-vibe #vibe { display: grid !important; border-top: 0; }
 /* the hidden attribute always wins over component display rules */
 [hidden] { display: none !important; }
 
-/* vibe status board: one row per session */
-.vboard { display: grid; gap: 3px; }
+/* vibe status board: one row per session; many of them scroll, so the reply and the input keep their place */
+.vboard { display: grid; gap: 3px; max-height: calc(var(--maxh, 520px) * 0.4); overflow-y: auto; }
 .vboard:empty { display: none; }
 .vrow { display: grid; grid-template-columns: 2.2em 5.5em 1fr; gap: 6px; align-items: center; font-size: calc(12px * var(--text, 1)); padding: 2px 6px;
         border-radius: 5px; cursor: pointer; border: 1px solid transparent; background: none; color: var(--fg); text-align: left; font-family: inherit; }
@@ -95,7 +95,7 @@ body.mode-vibe #vibe { display: grid !important; border-top: 0; }
 .vrow .st.done { background: var(--fact); color: #111; }
 .vrow .st.failed { background: var(--risk); color: #111; }
 .vrow .sum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); min-width: 0; }
-.vrow .st.asking { background: var(--ask_back); color: #111; }
+.vrow .st.asking, .vrow .st.queued { background: var(--ask_back); color: #111; }
 /* Orca mode: a row is a named chat or bot, not a session number */
 /* the name takes what it needs up to half the row (it was at most 9em, which cut most chat names), the rest is the
    chat's last line; each ends in an ellipsis when cut */
@@ -206,6 +206,10 @@ body.through .cttag { display: inline; flex: none; font-size: calc(11px * var(--
 #panel { position: relative; display: flex; flex-direction: column; max-height: calc(var(--maxh, 520px) - 2px); }
 #panel > * { flex: 0 0 auto; }
 body.mode-vibe .vtext { max-height: max(9em, calc(var(--maxh, 700px) - 260px)); }
+/* a long session list and a long reply together: the reply gives way (it scrolls), so the input stays in the window */
+body.mode-vibe #panel > #vibe { flex: 0 1 auto; min-height: 0; }
+#vibe > * { flex: 0 0 auto; }
+#vibe > .vtext { flex: 0 1 auto; min-height: 0; }
 .grip { position: absolute; right: 2px; bottom: 2px; width: 14px; height: 14px; cursor: nwse-resize; opacity: 0.45;
         background: linear-gradient(135deg, transparent 0 45%, var(--muted) 45% 52%, transparent 52% 64%, var(--muted) 64% 71%, transparent 71%); }
 .grip:hover { opacity: 0.9; }

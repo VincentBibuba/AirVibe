@@ -147,6 +147,8 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
         if live:
             broadcast({"type": "vibe_settings", "permission_mode": vstate["settings"].permission_mode,
                        "workdir": vstate["settings"].cwd})
+        if "max_parallel" in live:  # raised: tasks that wait may start now
+            hub().start_waiting()
         engine_keys = {k.partition(".")[2] for k in changes} & {"ptt_key", "dictate_key", "dictate_raw_key", "shot_key"}
         if engine_keys:  # the talk, dictation and screenshot keys: the new one works at once
             set_keys({name: str(cfg.vibe.get(name) or "") for name in engine_keys})
@@ -906,7 +908,7 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
                 if text and not talk.settings.talk_barge_voice and talk.heard_itself(since):
                     broadcast({"type": "vibe_ignored", "text": text[:120]})  # AirVibe's own voice, not the user
                     continue
-                cmd = wake_gate(text, vibe_stt.wake_words, recent=awake()) if text else None
+                cmd = wake_gate(text, vibe_stt.wake_words, recent=awake(), known=hub().known) if text else None
                 if text and cmd is None:  # heard, but not addressed to us (talking to someone else)
                     broadcast({"type": "vibe_ignored", "text": text[:120]})
                 if cmd == "":  # only the wake word: listen for the command for wake_window_s

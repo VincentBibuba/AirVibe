@@ -51,6 +51,15 @@ def overlay_done_max(section: dict | None) -> int:
     return n if n >= 0 else OVERLAY_DONE_MAX
 
 
+def max_parallel(value: object) -> int:
+    """``[vibe] max_parallel``: 1 to 100, or 0 for "auto" (also for anything that is no such number)."""
+    try:
+        n = int(str(value))
+    except ValueError:
+        return 0
+    return min(n, 100) if n > 0 else 0
+
+
 @dataclass
 class VibeStt:
     """Speech settings for voice commands, from config.toml [vibe] (not saved at runtime).
@@ -168,7 +177,8 @@ class VibeSettings:
     max_listen_s: float = 30.0  # push-to-talk safety stop
     silence_stop_s: float = 1.5  # stop listening after this much silence once speech started
     worktrees: bool = True  # in a git repo, session 2+ each work in their own worktree (claude -w)
-    orchestrator: bool = True  # session 0 takes unaddressed commands and hands the work to sessions 1 and 2 (vibe_hub)
+    orchestrator: bool = True  # session 0 takes unaddressed commands and hands the work to the others (vibe_hub)
+    max_parallel: int | str = "auto"  # sessions that may work at the same time, 1-100; "auto" = by free memory (vibe_hub)
     # the coding agent new sessions run: "" = Claude Code (claude -p); an ACP agent's name ("codex", "gemini",
     # "antigravity" or one in acp_agents) or "t3code" (T3 Code threads) runs every new session on it, without
     # session 0 (driver = "airvibe" only)
@@ -345,6 +355,8 @@ class VibeAgent:
         if self._proc and self._proc.returncode is None and self._key == key:
             return self._proc
         await self.close()
+        if self._key and self._key[0] != s.cwd:
+            self.resume_id = ""  # released in another project: Claude Code finds a conversation only in its own
         base = list(self.exe) if isinstance(self.exe, list | tuple) else [self.exe]
         args = [*base, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
                 "--include-partial-messages", "--verbose", "--permission-mode", s.permission_mode]
@@ -395,8 +407,8 @@ class VibeAgent:
             line = await proc.stdout.readline()
             if not line:
                 if self.busy:
+                    self.busy = False  # before the event: the hub reports the task as failed and goes on
                     self.emit({"type": "vibe_error", "error": "Claude Code exited"})
-                    self.busy = False
                     self.emit({"type": "vibe_state", "state": "idle"})
                 return
             try:
@@ -442,20 +454,32 @@ class VibeAgent:
                                       .strip(": ") for d in (ev.get("permission_denials") or []) if isinstance(d, dict)][:5]})
                 self.emit({"type": "vibe_state", "state": "idle"})
 
-    async def close(self) -> None:
-        if self._proc and self._proc.returncode is None:
-            import asyncio as _asyncio
+    async def release(self) -> bool:
+        """End the process of an idle session; the next command continues its conversation. False: nothing to end."""
+        if self.busy or not self.session_id or not self._proc or self._proc.returncode is not None:
+            return False
+        self.resume_id = self.session_id
+        await self.close()
+        return True
 
+    async def close(self) -> None:
+        # taken first: a command that comes while an idle process ends (release) starts its own
+        proc, self._proc = self._proc, None
+        reader, self._reader = self._reader, None
+        was_busy = self.busy
+        if reader and not was_busy:
+            reader.cancel()
+        if proc and proc.returncode is None:
             try:
-                self._proc.stdin.close()
-                self._proc.kill()
-                await _asyncio.wait_for(self._proc.wait(), timeout=5)  # let the transport close cleanly
+                proc.stdin.close()
+                proc.kill()
+                await asyncio.wait_for(proc.wait(), timeout=5)  # let the transport close cleanly
             except (ProcessLookupError, OSError, TimeoutError):
                 pass
-        if self._reader:
-            self._reader.cancel()
-        self._proc = None
-        self.busy = False
+        if reader and was_busy:  # it has told of the turn that was cut off
+            reader.cancel()
+        if was_busy:
+            self.busy = False
 
 
 class PushToTalk:

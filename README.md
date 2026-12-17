@@ -64,7 +64,7 @@ that costs money, signs in or needs administrator rights.
 |---|---|
 | hold the **talk key** | a command for your agent |
 | hold the **dictation key** | dictate into the focused window |
-| "number two, …" / "new session, …" / "type: …" / "undo" | a session, a new session, typing, undo ([agents](docs/en/agents.md)) |
+| "task two, …" / "new session, …" / "type: …" / "undo" | a session, a new session, typing, undo ([agents](docs/en/agents.md)) |
 | Ctrl+Alt+O (Cmd+Option+O) | console: every session's steps and tool calls |
 | the ⚙ button on the overlay | settings: every switch, with a search box |
 

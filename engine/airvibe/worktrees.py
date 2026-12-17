@@ -1,24 +1,30 @@
 """Review and merge what a parallel vibe session changed in its own git worktree.
 
-Sessions 2+ work in a worktree of their own (``claude --worktree vibe-N``), so their edits never collide
-with session 1's. This finds that worktree, shows its changes against the branch the main checkout is on
-(committed and not yet committed, plus new files), and merges them on request: uncommitted work in the
-worktree is committed first, then ``git merge --no-ff`` runs in the main checkout. It refuses when the
-main checkout has uncommitted changes of its own, and a conflicting merge is aborted, leaving everything
-as it was, with the conflicting files listed.
+Sessions 2+ work in a worktree of their own (``claude --worktree vibe-N``; for an ACP agent ``ensure`` makes
+the same one), so their edits never collide with session 1's. This finds that worktree, shows its changes
+against the branch the main checkout is on (committed and not yet committed, plus new files), and merges them
+on request: uncommitted work in the worktree is committed first, then ``git merge --no-ff`` runs in the main
+checkout. It refuses when the main checkout has uncommitted changes of its own, and a conflicting merge is
+aborted, leaving everything as it was, with the conflicting files listed.
 """
 
 from __future__ import annotations
 
+import logging
 import subprocess
+import threading
 from pathlib import Path
 
+log = logging.getLogger(__name__)
 MAX_PATCH = 200_000
+ADD_TIMEOUT_S = 600  # checking out a large repository
+HOME = ".claude/worktrees"  # where Claude Code keeps them, below the repository's root
+_adding = threading.Lock()  # two sessions starting together
 
 
-def _git(cwd: str | Path, *args: str, check: bool = False) -> subprocess.CompletedProcess:
+def _git(cwd: str | Path, *args: str, check: bool = False, timeout: float = 60) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=60, check=check)
+                          errors="replace", timeout=timeout, check=check)
 
 
 def find(repo: str | Path, name: str) -> tuple[Path, str] | None:
@@ -37,6 +43,40 @@ def find(repo: str | Path, name: str) -> tuple[Path, str] | None:
                 return path, branch
             path = None
     return None
+
+
+def ensure(project: str | Path, name: str) -> Path | None:
+    """The folder to work in for the session called ``name``: ``project`` as seen in that session's worktree, which is
+    made on first use where Claude Code makes it, from the commit the main checkout is on. None when git cannot make
+    one (no commit yet, no git): the session then works in the project folder."""
+    try:
+        with _adding:
+            top = Path(_git(project, "rev-parse", "--show-toplevel", check=True).stdout.strip())
+            found = find(top, name)
+            if found and found[0].is_dir():
+                path = found[0]
+            else:
+                path, branch = top / HOME / name, f"worktree-{name}"
+                _git(top, "rev-parse", "--verify", "HEAD", check=True)  # without a commit git makes an empty folder
+                _ignore(top)
+                known = not _git(top, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode
+                again = ["-f", "-f"] if found else []  # git knows it, but its folder was deleted by hand
+                _git(top, "worktree", "add", *again, *([str(path), branch] if known else ["-b", branch, str(path)]),
+                     check=True, timeout=ADD_TIMEOUT_S)
+        sub = path / Path(project).resolve().relative_to(top.resolve())
+        return sub if sub.is_dir() else path
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        log.warning("no worktree %s for %s: %s", name, project, (getattr(exc, "stderr", "") or str(exc)).strip()[:300])
+        return None
+
+
+def _ignore(top: Path) -> None:
+    """Keep the worktrees out of the main checkout's ``git add -A`` (.git/info/exclude, never a tracked file)."""
+    if _git(top, "check-ignore", "-q", f"{HOME}/x").returncode == 1:
+        exclude = top / _git(top, "rev-parse", "--git-path", "info/exclude").stdout.strip()
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        with exclude.open("a", encoding="utf-8", newline="\n") as f:
+            f.write(f"\n/{HOME}/\n")
 
 
 def base_branch(repo: str | Path) -> str:

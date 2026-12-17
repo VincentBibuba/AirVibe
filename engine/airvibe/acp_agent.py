@@ -34,6 +34,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from . import worktrees
 from .childenv import child_env
 
 log = logging.getLogger(__name__)
@@ -189,14 +190,14 @@ class AcpAgent:
     """One numbered vibe session backed by an ACP agent; quacks like :class:`airvibe.vibe.VibeAgent`."""
 
     def __init__(self, settings, emit: Callable[[dict], None], name: str, command: str | list[str],
-                 system_prompt: str = "", permissions: str = "ask") -> None:
+                 system_prompt: str = "", permissions: str = "ask", worktree: str = "") -> None:
         self.settings = settings
         self.emit = emit
         self.name = name  # "gemini", "codex", ...
         self.command = command
         self.system_prompt = system_prompt  # no system prompt option in ACP: it goes before the first command
         self.permissions = permissions  # "ask" | "allow"
-        self.worktree = ""  # ACP agents work in the project directory (no AirVibe worktree)
+        self.worktree = worktree  # non-empty: work in the git worktree of this name (airvibe.worktrees.ensure)
         self.wrap: Callable[[str], str] | None = None
         self.note = ""
         self.resume_id = ""  # an ACP session to continue (session/load) after an AirVibe restart
@@ -338,6 +339,12 @@ class AcpAgent:
             raise AcpError(f"{self.name} is not installed ({self.command})", kind="agent_missing",
                            params={"command": self.command if isinstance(self.command, str) else " ".join(self.command)})
         cwd = self.settings.cwd
+        if self.worktree:
+            path = await asyncio.to_thread(worktrees.ensure, cwd, self.worktree)
+            if path is None:
+                self.worktree = ""
+            else:
+                cwd = str(path)
         self._proc = await asyncio.create_subprocess_exec(
             *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             cwd=cwd, limit=1 << 24,
@@ -374,7 +381,8 @@ class AcpAgent:
                 raise AcpError(f"{self.name} opened no session")
             self._primed = False
         self.session_id = sid
-        self.emit({"type": "vibe_session", "id": sid, "cwd": cwd, "billing": "acp", "backend": self.name})
+        self.emit({"type": "vibe_session", "id": sid, "cwd": cwd, "billing": "acp", "backend": self.name,
+                   "worktree": self.worktree})
         return sid
 
     async def send(self, text: str, images: list[bytes] | None = None) -> None:
@@ -463,12 +471,28 @@ class AcpAgent:
         if self._turn and not self._turn.done() and self._turn is not asyncio.current_task():
             self._turn.cancel()
         self._turn = None
+        was_busy = self.busy
         await self._stop()
-        self.busy = False
+        if was_busy:  # an idle one (release) may have got a command meanwhile: that turn goes on
+            self.busy = False
+
+    async def release(self) -> bool:
+        """End the process of an idle session; the next command continues its conversation. False: nothing to end, or
+        the agent cannot load a conversation again (it keeps its process)."""
+        alive = self._proc is not None and self._proc.returncode is None
+        if self.busy or not alive or not self.session_id or not self._caps.get("loadSession"):
+            return False
+        await self.close()
+        return True
 
     async def _stop(self) -> None:
         """End the agent process (a turn in progress gets an error from the reader)."""
+        # taken first: a command that comes meanwhile starts a process, a reader and requests of its own
         proc, self._proc = self._proc, None
+        reader, self._reader = self._reader, None
+        pending, self._pending = self._pending, {}
+        if reader:
+            reader.cancel()
         if proc and proc.returncode is None:
             with contextlib.suppress(OSError, AttributeError):
                 proc.stdin.close()
@@ -477,9 +501,6 @@ class AcpAgent:
                 proc.kill()
             with contextlib.suppress(TimeoutError, ProcessLookupError, OSError):
                 await asyncio.wait_for(proc.wait(), timeout=5)  # let the transport close cleanly
-        if self._reader:
-            self._reader.cancel()
-            self._reader = None
-        for fut in self._pending.values():
+        for fut in pending.values():
             if not fut.done():
                 fut.set_exception(AcpError(f"{self.name} stopped"))

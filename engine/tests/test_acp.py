@@ -2,12 +2,14 @@
 a login, the network, Orca or the user."""
 
 import asyncio
+import subprocess
 import sys
 import threading
 from pathlib import Path
 
 import pytest
 
+from airvibe import worktrees
 from airvibe.acp_agent import AcpAgent, agent_commands, is_yes, match_agent, resolve, spoken_names
 from airvibe.vibe import VibeAgent, VibeSettings
 from airvibe.vibe_hub import VibeHub
@@ -76,7 +78,8 @@ async def test_a_turn_streams_and_ends_on_the_event_loop(tmp_path):
     kinds = [e["type"] for e in events]
     assert kinds[:2] == ["vibe_user", "vibe_state"] and kinds[-1] == "vibe_state"
     assert next(e for e in events if e["type"] == "vibe_session") == {
-        "type": "vibe_session", "id": "fake-acp-0001", "cwd": str(tmp_path), "billing": "acp", "backend": "gemini"}
+        "type": "vibe_session", "id": "fake-acp-0001", "cwd": str(tmp_path), "billing": "acp", "backend": "gemini",
+        "worktree": ""}
     assert next(e for e in events if e["type"] == "vibe_tool") == {"type": "vibe_tool", "name": "read",
                                                                   "detail": "Read README.md"}
     d = done(events)[0]
@@ -209,6 +212,54 @@ async def test_an_acp_session_continues_after_a_restart(tmp_path):
     assert [e["id"] for e in events if e["type"] == "vibe_session"] == ["fake-acp-0001"]  # session/load, not new
     assert "old reply" not in done(events)[0]["result"]  # the replayed history is not shown
     assert done(events)[0]["result"] == "Done: 继续"  # no worker prompt again: the session already had it
+
+
+def _repo(path, commit=True):
+    path.mkdir()
+    for args in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.com"], ["config", "user.name", "t"],
+                 *([["commit", "-q", "--allow-empty", "-m", "init"]] if commit else [])):
+        subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True)
+    return path
+
+
+async def test_sessions_from_2_on_work_in_their_own_worktree(tmp_path):
+    repo, events = _repo(tmp_path / "repo"), []
+    s = VibeSettings(orchestrator=False, workdir=str(repo), agent="codex", acp_agents={"codex": FAKE_ACP})
+    hub = VibeHub(s, events.append, exe=FAKE_CLAUDE, state_path=tmp_path / "vibe_state.json")
+    for n in (1, 2, 3):
+        await hub.command(f"session {n}, where are you")
+    await until(lambda ev: len(done(ev)) == 3, events)
+    assert [done(events, n)[0]["result"].partition("[")[2].removesuffix(" [prompt]") for n in (1, 2, 3)] == [
+        "in repo] [session in repo]", "in vibe-2] [session in vibe-2]", "in vibe-3] [session in vibe-3]"]
+    assert [hub.status[n]["worktree"] for n in (1, 2, 3)] == ["", "vibe-2", "vibe-3"]
+    await hub.close()
+    (repo / ".claude" / "worktrees" / "vibe-2" / "new.txt").write_text("x\n", encoding="utf-8")
+    d = worktrees.diff(repo, "vibe-2")  # what the console's diff and merge use
+    assert d["branch"] == "worktree-vibe-2" and [f["path"] for f in d["files"]] == ["new.txt"]
+    assert worktrees.merge(repo, "vibe-2")["ok"] and (repo / "new.txt").is_file()
+    events.clear()  # after a restart: the same conversation in the same worktree
+    hub = VibeHub(s, events.append, exe=FAKE_CLAUDE, state_path=tmp_path / "vibe_state.json")
+    await hub.command("session 2, where now")
+    await until(lambda ev: done(ev), events)
+    assert done(events)[0]["result"].endswith("[in vibe-2] [session in vibe-2]")
+    assert [e["id"] for e in events if e["type"] == "vibe_session"] == ["fake-acp-0001"]
+    await hub.close()
+
+
+@pytest.mark.parametrize("case", ["worktrees off", "no repository", "no commit yet"])
+async def test_without_a_worktree_a_session_works_in_the_project_folder(tmp_path, case):
+    repo, events = tmp_path / "repo", []
+    if case == "no repository":
+        repo.mkdir()
+    else:
+        _repo(repo, commit=case != "no commit yet")
+    s = VibeSettings(orchestrator=False, workdir=str(repo), agent="codex", acp_agents={"codex": FAKE_ACP},
+                     worktrees=case != "worktrees off")
+    hub = VibeHub(s, events.append, exe=FAKE_CLAUDE)
+    await hub.command("session 2, where are you")
+    await until(lambda ev: done(ev), events)
+    assert "[in repo] [session in repo]" in done(events)[0]["result"] and hub.status[2]["worktree"] == ""
+    await hub.close()
 
 
 async def test_orca_driver_has_no_acp_agents(tmp_path):

@@ -14,11 +14,11 @@ airvibe doctor                                            # is it installed and 
 
 Install `npm i -g @anthropic-ai/claude-code`, run `claude` once and `/login` (a Claude plan or an API key, both
 paid). AirVibe runs its sessions itself: say "add a test for the parser"; "new session, …" opens another;
-"number two, …" talks to session 2; "undo" puts back the files the last step changed with Claude Code's edit
+"task two, …" talks to session 2 (pause after the number); "undo" puts back the files the last step changed with Claude Code's edit
 tools (files changed by shell commands are not covered: go back with git).
 
 **Session 0 costs tokens.** With Claude Code, a command without a number first goes to session 0, which plans,
-hands the work to session 1 or 2 and tells you the result when it comes back: one command is usually three
+hands the work to another session and tells you the result when it comes back: one command is usually three
 turns (0 → 1 → 0). Measured on 2026-12-09 with Claude Code's default model on a small project (tokens are input
 including cached input, plus output; dollars are the API-price equivalent Claude Code reports):
 
@@ -29,10 +29,20 @@ including cached input, plus output; dollars are the API-price equivalent Claude
 
 So session 0 is about half of each command's tokens, and a command it answers itself (a question, a misheard
 "type: …") is still one turn of about 27,000 tokens. On a Claude plan this is not billed, but it counts toward
-the plan's usage limits. To save it, start the command with a number: "number one, …" goes straight to
+the plan's usage limits. To save it, start the command with a number: "task one, …" goes straight to
 session 1, without session 0 (the next command without a number goes to session 0 again). To turn session 0 off,
 switch off settings window › **Vibe** › **Session 0 hands out work** (`airvibe config set vibe.orchestrator false`,
 applies at once): commands without a number then go to the session you used last.
+
+**Several sessions at once.** When a request has parts that do not depend on each other, session 0 gives them to
+several sessions, up to 100; in a git repository each from session 2 on works in its own worktree, and you merge its
+changes in the console. How many work at the same time is settings window › **Vibe** › **Sessions working at the same
+time**; the rest wait their turn. `auto` counts 0.75 GB of memory per session (measured: 0.3 GB without MCP servers,
+0.75 GB with several) and keeps 4 GB free: about 5 sessions on a 16 GB computer with 8 GB free, about 20 on a 32 GB
+one with 20 GB free. A session idle for 10 minutes gives its memory back; your next command continues the same
+conversation. Worktrees work with Claude Code, Codex, Gemini CLI and the other agents AirVibe starts itself; without a
+commit in the repository, and with T3 Code or Orca (they choose the folder themselves), there is no own worktree. Session
+0 is Claude Code only: with another agent you give the sessions their work yourself ("session 2, …").
 
 ## Codex CLI
 
@@ -101,7 +111,7 @@ default, or `airvibe config set vibe.dictate_send said`); then end with "send it
 | Say | Goes to |
 |---|---|
 | "run the tests" (no number) | your session (Claude Code: session 0 splits the work) or Orca's command bot |
-| "number two, …" | that session |
+| "task two, …" (also "number two, …", "session two, …") | that session: 0 to 9 at any time, 10 to 100 once it is open |
 | "new session, …" | a new session |
 | "Codex, …" / "Gemini, …" | a session of that agent, when it is installed |
 | "type: …" | typed into the focused window |

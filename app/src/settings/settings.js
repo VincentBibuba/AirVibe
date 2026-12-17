@@ -91,6 +91,7 @@
     } else {
       input = el('input'); input.type = 'text'; input.spellcheck = false;
       if (item.type === 'list') input.placeholder = I('settings.ui.listHint');
+      if (item.type === 'auto_int') input.placeholder = 'auto';
     }
     return input;
   }

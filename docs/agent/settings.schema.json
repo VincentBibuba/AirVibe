@@ -219,7 +219,24 @@
    "type": "boolean",
    "default": true,
    "title": "Session 0 hands out work",
-   "description": "A command that names no session goes to session 0, which gives it to 1 and 2 (with Orca: the Hub bot)",
+   "description": "A command that names no session goes to session 0, which gives it to the others (with Orca: the Hub bot)",
+   "x-group": "vibe",
+   "x-restart": false
+  },
+  "vibe.max_parallel": {
+   "anyOf": [
+    {
+     "const": "auto"
+    },
+    {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 100
+    }
+   ],
+   "default": "auto",
+   "title": "Sessions working at the same time",
+   "description": "How many sessions may work at once: 1 to 100, or auto = by free memory (at least 2, 4 GB kept free). Tasks over that wait and start when a session finishes",
    "x-group": "vibe",
    "x-restart": false
   },

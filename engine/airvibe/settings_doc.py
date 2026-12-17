@@ -102,6 +102,8 @@ def _values(item: dict) -> str:
     t = item["type"]
     if t == "range":
         return f"{item['min']} to {item['max']}, step {item.get('step', 1)}{(' ' + item['unit']) if item.get('unit') else ''}"
+    if t == "auto_int":
+        return f"`auto`, or {item['min']} to {item['max']}"
     if t in ("choice", "langs"):
         return ", ".join(_code(c) for c in item["choices"])
     return {"bool": "true / false", "int": "whole number ≥ 0", "number": "number", "list": "list of text",
@@ -159,6 +161,8 @@ def json_schema(schema: list[dict] | None = None, root: Path = ROOT, default: di
             p["type"] = "number"
         elif t == "range":
             p.update(type="integer", minimum=i["min"], maximum=i["max"])
+        elif t == "auto_int":
+            p["anyOf"] = [{"const": "auto"}, {"type": "integer", "minimum": i["min"], "maximum": i["max"]}]
         elif t == "choice":
             p["enum"] = list(i["choices"])
         elif t == "langs":

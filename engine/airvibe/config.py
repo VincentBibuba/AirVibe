@@ -21,6 +21,7 @@ Example ``config.toml``::
     permission_mode = "auto"         # auto | acceptEdits | manual | plan (Claude Code permission modes)
     hotwords = ["MyProject"]         # names to recognise in voice commands
     keep_audio = false               # keep each command's audio + text in vibe_audio/ (local)
+    max_parallel = "auto"            # sessions that may work at the same time: 1-100, or "auto" = by free memory
     worktrees = true                 # in a git repo, parallel sessions (#2, #3...) each get a git worktree
     ptt_key = "shift_r"              # hold this key alone to talk in vibe mode ("" = off); `airvibe setup --keys list`
                                      # shows the recommended keys and what each clashes with (airvibe.keyadvice)

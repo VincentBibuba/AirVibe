@@ -50,7 +50,7 @@
 
   // ---- vibe coding panel ----
   // every session's latest command, steps and reply, so "查看1号" can show session 1 at once; session 0 is the orchestrator
-  const vibe = { tools: [], current: 0, views: {}, orca: false, orcaAgents: [], board: null, limit: AirVibeBoard.makeLimit(), sttLoading: false, shown: '' };
+  const vibe = { tools: [], current: 0, views: {}, orca: false, orcaAgents: [], board: null, limit: AirVibeBoard.makeLimit(), sttLoading: false, shown: '', held: false };
   function viewOf(n) { return vibe.views[n] || (vibe.views[n] = { user: '', tools: [], text: '', state: 'idle', result: '' }); }
   // while the speech model loads (the engine's stt_loading; up to a minute on a CPU the first time) idle reads
   // "loading the speech model" and a command waiting for it "waiting for the speech model"
@@ -90,6 +90,7 @@
   function boardState(a) {
     if (a.asking && a.state !== 'working') return 'asking';  // a worker stopped to ask the user
     const done = a.state === 'idle' && a.summary && a.ok !== undefined;
+    if (a.state === 'idle' && a.queued) return 'queued';  // its task waits for a free session slot
     return a.state === 'idle' ? (done ? (a.ok === false ? 'failed' : 'done') : 'idle') : a.state;
   }
   // An Orca chat's name to show: its whole title (the engine's `name` is cut to 16 characters for speaking, "Rebase and
@@ -104,6 +105,7 @@
   }
   // Orca mode: the board is Orca's own chats and bots with their state (vibe_orca), not AirVibe's sessions
   function renderOrcaBoard() {
+    if (vibe.held) return;  // as in renderBoard, which redraws it
     const box = $('vBoard'); box.textContent = '';
     const mbox = $('miniBoard'); mbox.textContent = '';
     const rows = vibe.orcaAgents;
@@ -133,12 +135,14 @@
   }
   function renderBoard(ev) {
     vibe.board = ev;
+    if (vibe.held) return;  // the mouse is down on a row: redrawn when it is up again, so the click is not lost
     vibe.orca = ev.driver === 'orca';
     document.body.classList.toggle('orca', vibe.orca);
     const switched = ev.current !== vibe.current;
     vibe.current = ev.current;
-    const box = $('vBoard'); box.textContent = '';
-    const mbox = $('miniBoard'); mbox.textContent = '';
+    const box = $('vBoard'); const mbox = $('miniBoard');
+    const at = [box.scrollTop, mbox.scrollTop];  // a long list stays where it was scrolled to
+    box.textContent = ''; mbox.textContent = '';
     const multi = Boolean(ev.agents && ev.agents.length >= 2);  // the board matters once there are several sessions
     document.body.classList.toggle('multi', multi);
     if (switched) paintView();
@@ -151,8 +155,10 @@
     // every session that works or waits; of the finished (or never used) ones the newest up to the limit
     const shown = AirVibeBoard.limitFinished(ev.agents, vibe.limit.value(),
       (a) => !['done', 'failed', 'idle'].includes(boardState(a)), (a) => a.ended);
-    const listed = new Set([...shown.active, ...shown.finished]);
-    ev.agents.filter((a) => listed.has(a)).sort((a, b) => a.agent - b.agent).forEach((a) => {
+    // what waits on the owner on top, the rest by number
+    const asks = (a) => (boardState(a) === 'asking' ? 0 : 1);
+    const busy = shown.active.some((a) => boardState(a) !== 'queued');
+    [...shown.active, ...shown.finished].sort((a, b) => asks(a) - asks(b) || a.agent - b.agent).forEach((a) => {
       const st = boardState(a);
       const row = el('button', 'vrow' + (a.agent === ev.current ? ' current' : '')); row.type = 'button';
       const num = el('span', 'num', '#' + a.agent);
@@ -165,7 +171,9 @@
       row.append(num, el('span', 'st ' + st, t.vibe[st] || st), sum);
       row.addEventListener('click', () => apiPost('/vibe/select', { agent: a.agent }).catch(() => {}));
       box.append(row);
-      // folded overlay: one line per session, what it is on; the unfolded board above has the steps
+      // folded overlay: one line per session, what it is on; the unfolded board above has the steps. Only the
+      // ones that work or ask; the finished ones show when nothing else does
+      if (busy && ['done', 'failed', 'idle', 'queued'].includes(st)) return;
       const m = el('div', 'mrow' + (a.agent === ev.current ? ' current' : ''));
       m.append(el('span', 'num', '#' + a.agent), el('span', 'vstate ' + st, t.vibe[st] || st),
                el('span', 'mtask', a.task || a.summary || ''));
@@ -173,8 +181,14 @@
       mbox.append(m);
     });
     moreDone(box, shown.hidden);
+    box.scrollTop = at[0]; mbox.scrollTop = at[1];
     fit();
   }
+  $('vBoard').addEventListener('pointerdown', () => { vibe.held = true; });
+  ['pointerup', 'pointercancel', 'blur'].forEach((type) => window.addEventListener(type, () => {
+    if (!vibe.held) return;
+    setTimeout(() => { vibe.held = false; if (vibe.board) renderBoard(vibe.board); });  // after the click
+  }));
   // ---- a small markdown renderer for Claude Code's replies (DOM nodes only, never innerHTML) ----
   function mdInline(text, into) {
     // `code` and **bold**; everything else stays text

@@ -56,10 +56,12 @@ def test_bad_session_ids_are_ignored(tmp_path):
     # as the speech engine mishears it ("撤销上诉。" went to the agent, which reverted everything)
     ("撤销上诉。", (True, None)), ("撤消上一部", (True, None)), ("撤回上一步", (True, None)), ("2号，撤销上步", (True, 2)),
     ("撤销上诉的请求写进文档", None), ("撤销上一步的提交", None),
+    ("12号，撤销", (True, 12)), ("task two, undo", (True, 2)), ("session twelve, undo that", (True, 12)),
+    ("12番、元に戻して", (True, 12)), ("タスク2、元に戻して", (True, 2)), ("13号，撤销", None),
     ("撤销上一步的提交并重新推送", None), ("undo the migration in db.py", None), ("还原默认配置", None),
 ])
 def test_parse_undo(text, want):
-    assert parse_undo(text) == want
+    assert parse_undo(text, known={1, 2, 12}) == want
 
 
 async def test_undo_picks_the_session_that_changed_files_last_and_tells_it(tmp_path):

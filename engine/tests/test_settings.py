@@ -58,6 +58,8 @@ def _other(item, now, tmp_path):
         return ["ko"] if now != ["ko"] else ["en"]
     if t == "range":
         return item["min"] if now != item["min"] else item["max"]
+    if t == "auto_int":
+        return 7
     if t == "int":
         return int(now) + 1
     if t == "number":

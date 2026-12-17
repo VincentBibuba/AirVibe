@@ -161,7 +161,13 @@
 
   // ---------------------------------------------------------------- render scheduling
   let pending = false;
-  function dirty() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } }
+  function dirty() { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; if (!held) render(); }); } }
+  // the mouse is down: redrawn when it is up again, so a click is not lost while many sessions report
+  let held = false;
+  window.addEventListener('pointerdown', () => { held = true; });
+  ['pointerup', 'pointercancel', 'blur'].forEach((type) => window.addEventListener(type, () => {
+    if (held) setTimeout(() => { held = false; dirty(); });  // after the click
+  }));
   function render() {
     tip.hidden = true;  // the node under the pointer is about to be replaced
     renderVibe();
@@ -219,6 +225,10 @@
   }
 
   // ---------------------------------------------------------------- vibe: dispatch graph
+  // Many sessions: the ones that ask, work or wait first, then by number.
+  const RANK = { asking: 0, working: 1, queued: 2 };
+  const rank = (s) => RANK[boardState(s)] ?? 3;
+  const GRAPH_ROW = 4; const GRAPH_MAX = 12;  // full size up to one row; past it smaller nodes in two rows
   function layout() {
     const ns = [...S.sessions.keys()].sort((a, b) => a - b);
     const pos = new Map();
@@ -227,6 +237,18 @@
     const workers = ns.filter((n) => !(hasOrch && n === 0));
     if (hasOrch) pos.set(0, { x: 200, y: 52 });
     const y = hasOrch ? 182 : 125;
+    if (workers.length > GRAPH_ROW) {
+      // the sessions drawn: those that move, the one selected, then the ones that finished last
+      const last = (n) => { const tr = lastTurn(S.sessions.get(n)); return tr ? tr.t1 ?? tr.t0 : 0; };
+      const key = (n) => (rank(S.sessions.get(n)) < 3 ? rank(S.sessions.get(n)) : n === S.selected ? 3 : 4);
+      const drawn = workers.slice().sort((a, b) => key(a) - key(b) || last(b) - last(a) || a - b).slice(0, GRAPH_MAX).sort((a, b) => a - b);
+      const cols = Math.min(drawn.length, GRAPH_MAX / 2);
+      drawn.forEach((n, i) => {
+        const row = Math.floor(i / cols); const inRow = Math.min(cols, drawn.length - row * cols);
+        pos.set(n, { x: 200 + 64 * (i % cols - (inRow - 1) / 2), y: (hasOrch ? 152 : 95) + 56 * row, k: 0.64 });
+      });
+      return pos;
+    }
     const w = Math.min(320, 110 * Math.max(1, workers.length - 1));
     workers.forEach((n, i) => pos.set(n, { x: workers.length === 1 ? 200 : 200 - w / 2 + (w * i) / (workers.length - 1), y }));
     return pos;
@@ -246,14 +268,14 @@
         if (n === 0) continue;
         const s = S.sessions.get(n);
         const live = s.state === 'working' && (s.assigned || 0) > 0;
-        const path = sv('path', { d: `M${orch.x},${orch.y + 26} C${orch.x},${orch.y + 80} ${p.x},${p.y - 80} ${p.x},${p.y - 26}`, class: 'edge' + (live ? ' live' : '') });
+        const path = sv('path', { d: `M${orch.x},${orch.y + 26} C${orch.x},${orch.y + 80} ${p.x},${p.y - 80} ${p.x},${p.y - 26 * (p.k || 1)}`, class: 'edge' + (live ? ' live' : '') });
         if (live) path.style.stroke = color(n);
         g.append(path);
       }
     }
     for (const [n, p] of pos) {
       const s = S.sessions.get(n); const st = boardState(s);
-      const grp = sv('g', { transform: `translate(${p.x},${p.y})`, style: 'cursor:pointer' });
+      const grp = sv('g', { transform: `translate(${p.x},${p.y}) scale(${p.k || 1})`, style: 'cursor:pointer' });
       const ring = sv('circle', { r: 31, fill: 'none', stroke: color(n), 'stroke-width': 2, class: 'node-ring ' + (st === 'working' ? 'working' : ''), opacity: st === 'working' ? 0.6 : 0 });
       if (st === 'working') ring.setAttribute('filter', 'url(#glow)');
       const body = sv('circle', { r: 25, fill: '#191919', stroke: color(n), 'stroke-width': n === S.selected ? 3 : 1.5 });
@@ -266,11 +288,16 @@
       }
       const label = n === 0 && S.orchestrator ? t.orch : (t.st[st] || st);
       const isOrch = n === 0 && S.orchestrator;  // the orchestrator's edges leave downwards: its label goes above
-      grp.append(sv('text', { 'text-anchor': 'middle', y: isOrch ? -36 : 43, 'font-size': 11, class: 't2' }, label));
-      if (s.queued) grp.append(sv('text', { 'text-anchor': 'middle', y: 56, 'font-size': 10, fill: 'var(--warning)' }, `+${s.queued} ${t.queuedN}`));
+      if (!p.k) grp.append(sv('text', { 'text-anchor': 'middle', y: isOrch ? -36 : 43, 'font-size': 11, class: 't2' }, label));
+      if (s.queued && !p.k) grp.append(sv('text', { 'text-anchor': 'middle', y: 56, 'font-size': 10, fill: 'var(--warning)' }, `+${s.queued} ${t.queuedN}`));
       grp.addEventListener('click', () => { S.selected = n; dirty(); });
       tipOn(grp, () => `${sessName(n)} · ${t.st[st] || st}\n${s.task || ''}${s.tool ? '\n› ' + s.tool : ''}`);
       g.append(grp);
+    }
+    if (S.sessions.size > pos.size) {  // the rest is counted; the list has them all
+      const n = S.sessions.size - pos.size;
+      const more = sv('text', { x: 394, y: 244, 'text-anchor': 'end', 'font-size': 12, class: 't2' }, `+${n}`);
+      tipOn(more, () => t.graphMore.replace('{n}', n)); g.append(more);
     }
     // packets travelling along the edges (dispatch: 0 → worker, report: worker → 0)
     const now = performance.now();
@@ -340,10 +367,11 @@
     });
   }
   function renderSessions() {
-    const box = $('sessions'); box.textContent = '';
+    const box = $('sessions'); const at = box.scrollTop; box.textContent = '';
     if (S.orca) { renderOrcaAgents(box); return; }
     if (S.sessView === 'history') { renderHistory(box); return; }
-    const list = [...S.sessions.values()].sort((a, b) => a.n - b.n);
+    const many = S.sessions.size > GRAPH_MAX;
+    const list = [...S.sessions.values()].sort((a, b) => (many ? rank(a) - rank(b) : 0) || a.n - b.n);
     if (!list.length) { box.append(el('div', 'empty', t.noSessions)); return; }
     list.forEach((s) => {
       const st = boardState(s);
@@ -364,6 +392,7 @@
       b.addEventListener('click', () => { S.selected = s.n; dirty(); });
       box.append(b);
     });
+    box.scrollTop = at;  // a long list stays where it was scrolled to
   }
   function renderLiveTimes() {
     /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.live-time')).forEach((x) => { x.textContent = fmtDur(nowS() - Number(x.dataset.t0)); });
@@ -533,25 +562,29 @@
     });
   }
   function renderGantt() {
-    const g = $('gantt'); g.textContent = '';
-    const W = g.clientWidth || 1000; const rowsN = [...S.sessions.keys()].sort((a, b) => a - b);
-    const H = Math.max(110, 34 + rowsN.length * 26); g.style.height = H + 'px';
-    g.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const g = $('gantt'); const axis = $('ganttAxis'); const at = g.parentElement.scrollTop;
+    g.textContent = ''; axis.textContent = '';
     const L = 86; const R = 16; const top = 8; const rowH = 26;
     const now = nowS();
+    // many sessions: a row only for the ones that worked in the time shown; the rows scroll, the time axis stays
+    const ran = (s) => s.turns.some((x) => !S.range || (x.t1 ?? now) >= now - S.range);
+    const rowsN = [...S.sessions.values()].filter((s) => S.sessions.size <= GRAPH_MAX || ran(s)).map((s) => s.n).sort((a, b) => a - b);
+    const H = Math.max(84, top + rowsN.length * rowH + 4); g.style.height = H + 'px';
+    const W = g.clientWidth || 1000;
+    g.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    axis.style.width = W + 'px'; axis.setAttribute('viewBox', `0 0 ${W} 22`);
     const first = Math.min(now - 60, ...[...S.sessions.values()].flatMap((s) => s.turns.map((x) => x.t0)));
     const start = S.range ? now - S.range : first;
     const x = (ts) => L + (W - L - R) * Math.max(0, Math.min(1, (ts - start) / Math.max(1, now - start)));
     // ticks: a readable step for the span
     const span = now - start;
     const step = [60, 120, 300, 600, 900, 1800, 3600, 7200].find((s) => span / s <= 8) || 14400;
-    const axisY = top + rowsN.length * rowH + 4;
     for (let tk = Math.ceil(start / step) * step; tk <= now; tk += step) {
-      g.append(sv('line', { x1: x(tk), x2: x(tk), y1: top, y2: axisY, class: 'gridl' }));
-      if (x(tk) < W - R - 44) g.append(sv('text', { x: x(tk), y: axisY + 14, 'text-anchor': 'middle', 'font-size': 10, class: 't2' }, fmtClock(tk).slice(0, 5)));  // leave room for "now"
+      g.append(sv('line', { x1: x(tk), x2: x(tk), y1: top, y2: H, class: 'gridl' }));
+      if (x(tk) < W - R - 44) axis.append(sv('text', { x: x(tk), y: 14, 'text-anchor': 'middle', 'font-size': 10, class: 't2' }, fmtClock(tk).slice(0, 5)));  // leave room for "now"
     }
-    g.append(sv('line', { x1: L, x2: W - R, y1: axisY, y2: axisY, class: 'axis' }));
-    g.append(sv('text', { x: W - R, y: axisY + 14, 'text-anchor': 'end', 'font-size': 10, class: 't2' }, t.now));
+    axis.append(sv('line', { x1: L, x2: W - R, y1: 0.5, y2: 0.5, class: 'axis' }));
+    axis.append(sv('text', { x: W - R, y: 14, 'text-anchor': 'end', 'font-size': 10, class: 't2' }, t.now));
     rowsN.forEach((n, i) => {
       const s = S.sessions.get(n); const y = top + i * rowH;
       const lab = sv('text', { x: 8, y: y + 17, 'font-size': 11 }, sessName(n)); g.append(lab);
@@ -569,6 +602,7 @@
         r.addEventListener('click', () => { S.selected = n; dirty(); });
       });
     });
+    g.parentElement.scrollTop = at;
   }
 
   // ---------------------------------------------------------------- shared bits

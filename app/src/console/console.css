@@ -151,6 +151,8 @@ body.tab-vibe #vibeView, body.tab-meet #meetView { display: flex; }
 /* ---- gantt ---- */
 .gantt-card { flex: 0 0 auto; }
 #gantt { width: 100%; height: 150px; display: block; }
+.gantt-rows { max-height: clamp(84px, 14vh, 220px); overflow-y: auto; }  /* many sessions scroll; the graph and the lists keep their room */
+#ganttAxis { width: 100%; height: 22px; display: block; }
 .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; font-weight: 400; }
 .seg button { border: 0; background: transparent; padding: 1px 10px; color: var(--ink-2); font-size: 11px; }
 .seg button[aria-pressed="true"] { background: var(--surface-3); color: var(--ink); }

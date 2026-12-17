@@ -90,6 +90,7 @@ def _schema() -> list[dict]:
         _i("vibe", "overlay.mini_height", "range", min=100, max=1200, step=10, unit="px", preview=True),
         _i("vibe", "vibe.worktrees"),
         _i("vibe", "vibe.orchestrator"),
+        _i("vibe", "vibe.max_parallel", "auto_int", min=1, max=100),  # a whole number, or "auto"; applies at once
         _i("vibe", "vibe.keep_audio", **r),
         # "原样输入": also switched from the overlay, the console and the tray (POST /vibe/verbatim); applies at once
         _i("dictate", "vibe.dictate_verbatim"),
@@ -330,6 +331,11 @@ def _coerce(item: dict, value):
         if t == "range" and not (math.isfinite(n) and item["min"] <= n <= item["max"]):
             raise ValueError(f"{item['key']}: {value!r} is not a number from {item['min']} to {item['max']}")
         return round(n)
+    if t == "auto_int":  # "auto", or a whole number from min to max
+        text = str(value if value is not None else "").strip().lower() or "auto"
+        if text != "auto" and not (text.isdecimal() and item["min"] <= int(text) <= item["max"]):
+            raise ValueError(f"{item['key']}: {value!r} is not auto or a whole number from {item['min']} to {item['max']}")
+        return text if text == "auto" else int(text)
     if t in ("number", "int"):
         try:
             n = float(value)

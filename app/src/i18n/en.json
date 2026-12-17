@@ -47,6 +47,7 @@
  "overlay.vibe.listening": "Listening…",
  "overlay.vibe.transcribing": "Transcribing",
  "overlay.vibe.working": "Working",
+ "overlay.vibe.queued": "Queued",
  "overlay.vibe.done": "Done",
  "overlay.vibe.failed": "Failed",
  "overlay.vibe.loadingModel": "Loading the speech model…",
@@ -108,7 +109,8 @@
  "overlay.clickThrough.app": "A click-through program is in front: clicks pass through the overlay. Click this dot to use the overlay; a few seconds after the pointer leaves it, clicks pass through again (Settings → Click-through)",
  "console.vibe": "Vibe coding",
  "console.graph": "Agent dispatch",
- "console.graphHint": "#0 assigns → #1/#2 work → report back",
+ "console.graphHint": "#0 assigns → sessions work → report back",
+ "console.graphMore": "{n} more sessions, in the list below",
  "console.sessions": "Sessions",
  "console.feed": "Dispatch feed",
  "console.tools": "Tool calls",
@@ -235,15 +237,15 @@
      "Session 0 plans it"
     ],
     [
-     "\"number zero, …\", \"do it yourself\"",
+     "\"task zero, …\", \"do it yourself\"",
      "Session 0 does it itself"
     ],
     [
-     "\"number one, …\"",
+     "\"task one, …\"",
      "Straight to session 1"
     ],
     [
-     "\"show session 1\", \"back to the main one\"",
+     "\"show task one\", \"back to the main one\"",
      "Switch what the overlay shows (sends nothing)"
     ],
     [
@@ -255,7 +257,7 @@
      "Type into the focused window"
     ],
     [
-     "\"undo\", \"number one, undo\"",
+     "\"undo\", \"task one, undo\"",
      "Put back the files the last step changed"
     ],
     [
@@ -370,7 +372,9 @@
  "settings.key.vibe.worktrees": "A worktree per parallel session",
  "settings.key.vibe.worktrees.hint": "In a git repository sessions 2, 3... each work in their own git worktree",
  "settings.key.vibe.orchestrator": "Session 0 hands out work",
- "settings.key.vibe.orchestrator.hint": "A command that names no session goes to session 0, which gives it to 1 and 2 (with Orca: the Hub bot)",
+ "settings.key.vibe.orchestrator.hint": "A command that names no session goes to session 0, which gives it to the others (with Orca: the Hub bot)",
+ "settings.key.vibe.max_parallel": "Sessions working at the same time",
+ "settings.key.vibe.max_parallel.hint": "How many sessions may work at once: 1 to 100, or auto = by free memory (at least 2, 4 GB kept free). Tasks over that wait and start when a session finishes",
  "settings.key.vibe.keep_audio": "Keep command audio",
  "settings.key.vibe.keep_audio.hint": "Each command's audio and text in the data folder's vibe_audio (local, to check recognition)",
  "settings.key.vibe.dictate_key": "Hold-to-dictate key",
