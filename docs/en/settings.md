@@ -109,9 +109,10 @@ Rarely needed
 |---|---|
 | **Who runs the sessions** | airvibe = AirVibe starts Claude Code itself; orca = sessions are Orca chats and bots, AirVibe is the voice layer. Choices: AirVibe / Orca. Takes effect after a restart. |
 | **Orca Hub bot** | With Orca: the bot that takes commands naming no session. Takes effect after a restart. |
+| **Agent of a new Orca chat** | With Orca: claude, codex, antigravity, dsh or another agent id Orca knows. Takes effect after a restart. |
 | **Path to orca.exe** | Empty = found on its own. Takes effect after a restart. |
 | **Seconds between checks for a waiting chat** | With Orca (0 = never). Takes effect after a restart. |
-| **Agent for new sessions** | Empty = Claude Code; the name of an ACP agent (codex, gemini...) runs every new session on it. |
+| **Agent for new sessions** | Empty = Claude Code; the name of an ACP agent (codex, gemini...) runs every new session on it, session 0 too. |
 | **Other agents (ACP)** | One per line: name = the command that starts it over ACP, e.g. dsh = dsh --profile acp. The name is what you set as the agent and say in commands. Takes effect after a restart. |
 | **Agent when the plan runs low** | At the warning level the work moves to this ACP agent; empty = off. |
 | **An ACP agent asks permission** | Refuse and ask you, or allow once. Choices: Ask me / Allow once. |

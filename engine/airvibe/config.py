@@ -38,6 +38,7 @@ Example ``config.toml``::
     driver = "airvibe"                 # "orca": sessions are Orca chats and bots (AirVibe stays the voice layer)
     orca_cli = "C:/.../Orca/resources/bin/orca.exe"  # with driver = "orca"; empty = found on its own
     orca_hub = ""                    # with driver = "orca": the Orca bot that is session 0 and takes unaddressed commands
+    orca_agent = "claude"            # with driver = "orca": a new chat opens on this agent (codex, antigravity, dsh, ...)
     orca_poll_s = 5                  # with driver = "orca": check for a chat waiting on you this often (0 = never)
     announce = false                 # "播报": read out digests and what chats wait on (overlay button, "播报开")
     ask_sound = ""                   # 播报 off: sound when a chat starts waiting (.wav/.mp3; "" = built-in)

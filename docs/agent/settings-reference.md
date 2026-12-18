@@ -107,9 +107,10 @@ Rarely needed
 |---|---|---|---|---|---|---|
 | `vibe.driver` | choice | `airvibe` | `airvibe`, `orca` | yes | Who runs the sessions | airvibe = AirVibe starts Claude Code itself; orca = sessions are Orca chats and bots, AirVibe is the voice layer |
 | `vibe.orca_hub` | text | `""` | text | yes | Orca Hub bot | With Orca: the bot that takes commands naming no session |
+| `vibe.orca_agent` | text | `claude` | text | yes | Agent of a new Orca chat | With Orca: claude, codex, antigravity, dsh or another agent id Orca knows |
 | `vibe.orca_cli` | text | `""` | text | yes | Path to orca.exe | Empty = found on its own |
 | `vibe.orca_poll_s` | number | `5.0` | number | yes | Seconds between checks for a waiting chat | With Orca (0 = never) |
-| `vibe.agent` | text | `""` | text |  | Agent for new sessions | Empty = Claude Code; the name of an ACP agent (codex, gemini...) runs every new session on it |
+| `vibe.agent` | text | `""` | text |  | Agent for new sessions | Empty = Claude Code; the name of an ACP agent (codex, gemini...) runs every new session on it, session 0 too |
 | `vibe.acp_agents` | agents | `{}` | name -> command (`vibe.acp_agents.<name>` sets one) | yes | Other agents (ACP) | One per line: name = the command that starts it over ACP, e.g. dsh = dsh --profile acp. The name is what you set as the agent and say in commands |
 | `vibe.acp_fallback` | text | `""` | text |  | Agent when the plan runs low | At the warning level the work moves to this ACP agent; empty = off |
 | `vibe.acp_permissions` | choice | `ask` | `ask`, `allow` |  | An ACP agent asks permission | Refuse and ask you, or allow once |

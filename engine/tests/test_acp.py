@@ -269,10 +269,10 @@ async def test_orca_driver_has_no_acp_agents(tmp_path):
     await hub.close()
 
 
-async def test_agent_setting_runs_every_new_session_on_that_agent_without_session_0(tmp_path):
+async def test_agent_setting_with_session_0_off_runs_every_new_session_on_that_agent(tmp_path):
     # [vibe] agent = "codex": a Codex (or Gemini) user without Claude Code; unaddressed commands go to session 1
     events = []
-    s = VibeSettings(workdir=str(tmp_path), acp_agents={"codex": FAKE_ACP}, agent="Codex")
+    s = VibeSettings(workdir=str(tmp_path), acp_agents={"codex": FAKE_ACP}, agent="Codex", orchestrator=False)
     hub = VibeHub(s, events.append, lang="en", exe="definitely-not-claude-xyz")
     assert not hub.orchestrating and not hub.zero_first
     assert await hub.command("add a test") == 1
@@ -331,6 +331,16 @@ async def test_usage_updates_give_the_turn_its_tokens_and_the_session_its_cost(t
     assert first["tokens"] == 10500 and first["cost_usd"] is None  # the first turn: all of its context
     assert second["tokens"] == 1500 and second["cost_usd"] == pytest.approx(0.096)  # the session's total so far
     assert third["tokens"] is None and third["cost_usd"] == pytest.approx(0.096)  # no update: the total stays
+
+
+async def test_the_agents_own_count_of_a_turn_goes_before_the_growth_of_its_context(tmp_path):
+    events = []
+    agent = AcpAgent(VibeSettings(workdir=str(tmp_path)), events.append, "codex", FAKE_ACP)
+    for n, text in enumerate(["counted usage", "counted usage", "usage"], 1):
+        await agent.send(text)
+        await until(lambda ev, n=n: len(done(ev)) == n, events)
+    await agent.close()
+    assert [e["tokens"] for e in done(events)] == [16000, 16000, 1500]
 
 
 async def test_a_turn_that_ends_on_a_refusal_says_what_was_refused(tmp_path):

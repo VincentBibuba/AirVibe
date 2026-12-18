@@ -180,8 +180,8 @@ class VibeSettings:
     orchestrator: bool = True  # session 0 takes unaddressed commands and hands the work to the others (vibe_hub)
     max_parallel: int | str = "auto"  # sessions that may work at the same time, 1-100; "auto" = by free memory (vibe_hub)
     # the coding agent new sessions run: "" = Claude Code (claude -p); an ACP agent's name ("codex", "gemini",
-    # "antigravity" or one in acp_agents) or "t3code" (T3 Code threads) runs every new session on it, without
-    # session 0 (driver = "airvibe" only)
+    # "antigravity" or one in acp_agents) runs every new session on it, session 0 too; "t3code" (T3 Code
+    # threads) has no session 0 (driver = "airvibe" only)
     agent: str = ""
     budget_warn: float = 0.90  # plan usage at which the user is told once (overlay, phone when away); 0 = never
     budget_tight: float = 0.90  # plan usage (5-hour or 7-day) at which session 0 runs one worker at a time (0 = off)
@@ -190,6 +190,7 @@ class VibeSettings:
     orca_cli: str = ""  # path to Orca's orca.exe; empty = found on its own
     orca_aliases: dict[str, str] = field(default_factory=dict)  # spoken name -> Orca bot name or part of a chat title
     orca_hub: str = ""  # Orca bot that is session 0: commands that name no session go to it (it routes them)
+    orca_agent: str = "claude"  # the agent a new Orca chat opens on (Orca's id: claude, codex, antigravity, dsh, ...)
     orca_poll_s: float = 5.0  # with Orca: how often chats are checked for one that waits for the user (0 = never)
     # other coding agents through ACP (airvibe.acp_agent); only with driver = "airvibe"
     acp_agents: dict[str, str] = field(default_factory=dict)  # name -> command line; adds to / replaces the presets

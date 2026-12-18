@@ -12,6 +12,7 @@ from airvibe.orca_driver import (
     OrcaTarget,
     OrcaTargets,
     match_target,
+    split_waiting,
     spoken_names,
 )
 from airvibe.vibe import VibeSettings
@@ -142,6 +143,66 @@ def test_agent_says_when_the_chat_waits_for_the_user():
     assert "等你回答" in done["result"]
 
 
+def test_the_line_for_running_workers_is_not_shown():
+    assert split_waiting("派给了三个。\n\n[waiting for workers]") == ("派给了三个。", True)
+    assert split_waiting("Started.\n**[Waiting for workers]**\n") == ("Started.", True)
+    assert split_waiting("I am [waiting for workers] here") == ("I am [waiting for workers] here", False)
+
+
+def follow(monkeypatch, replies):
+    """Send one command to a bot whose chat then shows ``replies``, one per look; the events."""
+    monkeypatch.setattr("airvibe.orca_driver.LATER_POLL_S", 0)
+    left, events = list(replies), []
+    cli = OrcaCli("orca.exe", runner=FakeOrca())
+
+    def reply(session):
+        out = left.pop(0)
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+    cli.reply = reply
+    agent = OrcaAgent(cli, events.append, target=OrcaTarget("chat", "x", "s1"))
+
+    async def go():
+        await agent.send("改三处")
+        first = agent._follow
+        await first
+        if agent._follow is not first:
+            await agent._follow
+
+    asyncio.run(go())
+    return agent, [e for e in events if e["type"] in ("vibe_done", "vibe_error")], left
+
+
+def test_a_chat_that_waits_for_its_workers_is_followed_to_the_summary(monkeypatch):
+    out = "派给了两个。\n[waiting for workers]"
+    agent, done, left = follow(monkeypatch, [
+        ("done", out), ("done", out), ("working", "看一下"), OrcaError("busy"), ("done", "第一个好了。\n[waiting for workers]"),
+        ("done", "两个都好了。"), ("done", "别的事")])
+    assert [e["result"] for e in done] == ["派给了两个。", "第一个好了。", "两个都好了。"]
+    assert agent.last_result == "两个都好了。" and not agent.busy
+    assert left == [("done", "别的事")]  # the summary came: what the chat says later is not AirVibe's
+
+
+def test_a_chat_without_that_line_is_not_followed(monkeypatch):
+    _, done, left = follow(monkeypatch, [("done", "好了。"), ("done", "别的事")])
+    assert [e["result"] for e in done] == ["好了。"] and len(left) == 1
+
+
+def test_a_stop_for_the_user_while_workers_run_is_said_once(monkeypatch):
+    out = "派了。\n[waiting for workers]"
+    _, done, _ = follow(monkeypatch, [("done", out), ("waiting", "删掉吗？"), ("waiting", "删掉吗？"), ("working", "好"),
+                                      ("done", "都好了。")])
+    assert [bool(e.get("needs_you")) for e in done] == [False, True, False]
+    assert done[-1]["result"] == "都好了。"
+
+
+def test_following_ends_when_orca_is_gone(monkeypatch):
+    _, done, _ = follow(monkeypatch, [("done", "派了。\n[waiting for workers]"), *[OrcaError("Orca is not running")] * 5])
+    assert done[-1]["type"] == "vibe_error" and "not running" in done[-1]["error"]
+
+
 def test_targets_from_bots_and_aliases():
     fake = FakeOrca(chats=[{"orcaSessionId": "c9", "kind": "chat", "title": "Paper review for ACL"},
                            {"orcaSessionId": "t3", "kind": "terminal", "title": "deploy watcher"}])
@@ -191,6 +252,22 @@ def test_hub_routes_names_and_numbers_to_orca(tmp_path):
     assert asyncio.run(later()) == 1
     assert fake.sent["bot-文档"][-1] == "还有吗"
     assert hub2._next_free() == 3
+
+
+@pytest.mark.parametrize(("setting", "agent"), [("codex", "codex"), ("claude", "claude"), ("", "claude")])
+def test_a_new_chat_opens_on_the_agent_of_the_setting(setting, agent):
+    fake = FakeOrca()
+    hub = VibeHub(VibeSettings(workdir="C:/AI", driver="orca", orca_cli="orca.exe", orca_agent=setting), lambda ev: None)
+    hub._orca_cli._run = fake
+
+    async def go():
+        n = await hub.command("二号，跑一下测试")
+        await hub.agents[n]._follow
+        await hub.close()
+
+    asyncio.run(go())
+    launch = next(c for c in fake.calls if c[:2] == ["agent", "launch"])
+    assert launch[launch.index("--agent") + 1] == agent
 
 
 def test_airvibe_driver_is_unchanged(tmp_path):

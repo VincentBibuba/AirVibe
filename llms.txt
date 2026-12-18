@@ -1,7 +1,7 @@
 # AirVibe
 
 > A local voice layer for coding agents: speech recognition on your own machine, dictation into any window,
-> and voice commands to Claude Code, Codex, Gemini CLI, Orca and T3 Code. Windows 10/11; macOS is a preview
+> and voice commands to Claude Code, Codex, Antigravity, DSH, Gemini CLI, Orca and T3 Code. Windows 10/11; macOS is a preview
 > (engine, keys and overlay through the Accessibility permission, not yet tried on a real Mac); Linux runs the
 > engine only. Early preview: install from source (a clone and one setup script); a Windows setup exe and a
 > macOS dmg on the releases page are coming.

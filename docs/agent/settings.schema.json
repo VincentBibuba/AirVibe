@@ -521,6 +521,14 @@
    "x-group": "advanced",
    "x-restart": true
   },
+  "vibe.orca_agent": {
+   "type": "string",
+   "default": "claude",
+   "title": "Agent of a new Orca chat",
+   "description": "With Orca: claude, codex, antigravity, dsh or another agent id Orca knows",
+   "x-group": "advanced",
+   "x-restart": true
+  },
   "vibe.orca_cli": {
    "type": "string",
    "default": "",
@@ -541,7 +549,7 @@
    "type": "string",
    "default": "",
    "title": "Agent for new sessions",
-   "description": "Empty = Claude Code; the name of an ACP agent (codex, gemini...) runs every new session on it",
+   "description": "Empty = Claude Code; the name of an ACP agent (codex, gemini...) runs every new session on it, session 0 too",
    "x-group": "advanced",
    "x-restart": false
   },

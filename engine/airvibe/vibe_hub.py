@@ -13,8 +13,8 @@ hands the work to as many sessions as it needs (``<dispatch to="1">…</dispatch
 the user; it does the work itself only when it is trivial or the user says so ("0号，…", "你自己做"). "查看1号" / "进入1号查看" only changes which session the overlay
 shows; commands still go to session 0.
 
-Other coding agents (Gemini CLI, Antigravity CLI, Codex) can run a session through ACP
-(airvibe.acp_agent): a command that starts with the agent's name ("Gemini，…") goes to a session of that agent, and with
+Other coding agents (Codex, Antigravity CLI, DSH, Gemini CLI) can run a session through ACP (airvibe.acp_agent).
+With ``agent`` set to one, every session runs on it, session 0 too; otherwise a command that starts with the agent's name ("Gemini，…") goes to a session of that agent, and with
 ``acp_fallback`` set, the workers' tasks move to that agent once plan usage reaches ``budget_warn``.
 """
 
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import difflib
 import json
 import logging
 import re
@@ -318,8 +319,31 @@ Your replies appear on a small overlay and may be read aloud: keep them short, n
 user's language. Say which session got which task in a few words, in that language (to an English speaker "Session 1 \
 does the login page, session 2 the tests", in Chinese "1号去改登录页，2号补测试", in Japanese "1番はログイン画面、2番はテスト")."""
 
-_DISPATCH = re.compile(r"<dispatch\s+to\s*=\s*[\"']?#?(\d{1,3})[\"']?\s*>(.*?)</dispatch\s*>", re.DOTALL | re.IGNORECASE)
-_DISPATCH_SHOWN = re.compile(r"<dispatch\s+to\s*=\s*[\"']?#?(\d{1,3})[\"']?\s*>(.*?)(?:</dispatch\s*>|$)",
+# added for an agent without a system prompt of its own and without Claude Code's tools (ACP)
+ORCH_ACP = """
+
+In this session you must not create, change or delete any file: what needs that goes into a <dispatch> block, also when \
+it is one small edit. Shell commands are refused; read a file with your file tools, and only when the split depends on \
+it: the workers look at the project themselves. Only a message that carries [do it yourself] lifts this. The blocks \
+are plain text in your reply, not a tool and not a sub-agent of yours; a program reads them and starts the sessions. \
+Never write a [status] or [report] line yourself. Reply in the language of the user's own words: in English when they \
+speak English, whatever language the examples above are in.
+
+The user's first message follows."""
+
+# the examples in ORCH_PROMPT are Chinese: over ACP a command without Chinese or Japanese says so each time (Codex
+# answered English commands in Chinese, and told their results in Japanese)
+_CJK = re.compile("[\u3040-\u30ff\u3400-\u9fff]")
+LANGUAGE = ("[language] the user's own words are not Chinese or Japanese: reply, and write the tasks, in the language of "
+            "the user's last command")
+_STATUS_ECHO = re.compile(r"^[ \t]*\[(?:status|language)\][^\n]*\n?", re.MULTILINE)  # a line of AirVibe's, repeated in a reply
+
+# a block without its end tag ends where the next one starts
+_DISPATCH = re.compile(r"<dispatch\s+to\s*=\s*[\"']?#?(\d{1,3})[\"']?\s*>(.*?)(?:</dispatch\s*>|(?=<dispatch\s+to\s*=))",
+                       re.DOTALL | re.IGNORECASE)
+_DISPATCH_FENCE = re.compile(r"^[ \t]*```[\w-]*[ \t]*\n(\s*<dispatch\s.*?</dispatch\s*>\s*)^[ \t]*```[ \t]*$",
+                             re.DOTALL | re.IGNORECASE | re.MULTILINE)  # blocks put in a code fence
+_DISPATCH_SHOWN = re.compile(r"<dispatch\s+to\s*=\s*[\"']?#?(\d{1,3})[\"']?\s*>(.*?)(?:</dispatch\s*>|(?=<dispatch\s+to\s*=)|$)",
                              re.DOTALL | re.IGNORECASE)
 _DISPATCH_OPEN = re.compile(r"<(?:d(?:i(?:s(?:p(?:a(?:t(?:c(?:h[^>]*)?)?)?)?)?)?)?)?$", re.IGNORECASE)  # a tag still streaming in
 # "0号，…" / "让0号自己做" / "你自己来" / "不用委派" / "自分でやって" / "do it yourself": the orchestrator does it
@@ -390,7 +414,7 @@ SWITCHED = {"zh": "会话的后端从 {old} 换成了 {new}：之前的会话不
             "ja": "セッションのエージェントが {old} から {new} に変わりました：前のセッションは引き継がず、新しく始めます",
             "en": "Sessions now run on {new} instead of {old}: earlier sessions are not continued, starting fresh"}
 BACKEND_TITLES = {"claude": "Claude Code", "orca": "Orca", "codex": "Codex", "gemini": "Gemini CLI",
-                  "antigravity": "Antigravity", "t3code": "T3 Code"}
+                  "antigravity": "Antigravity", "dsh": "DSH", "t3code": "T3 Code"}
 RESUMED = {"zh": "已重新派出 {count} 个没做完的任务", "ja": "未完了タスク {count} 件を再開しました",
            "en": "Handed out {count} unfinished task(s) again"}
 _RESUME = re.compile(r"^\s*(?:恢复任务|继续(?:没做完|未完成)的?任务|タスクを再開(?:して)?|resume(?:\s+the)?\s+tasks?)\s*[。．.!！]*\s*$",
@@ -399,14 +423,33 @@ _RESUME = re.compile(r"^\s*(?:恢复任务|继续(?:没做完|未完成)的?任�
 BUDGET = {"zh": "订阅额度用到 {pct} 了（{window}），注意节省", "ja": "プランの利用量が {pct} です（{window}）",
           "en": "Plan usage is at {pct} ({window})"}
 
+# session 0 gave a task out again that had just failed because the agent cannot run (quota, sign-in, a crash)
+NOT_AGAIN = {"zh": "没有再派「{task}」：{name} 刚才没能跑起来。要再试就说一声",
+             "zh-Hant": "沒有再派「{task}」：{name} 剛才沒能跑起來。要再試就說一聲",
+             "ja": "「{task}」はもう一度渡していません：{name} が動かなかったためです。再試行するときは言ってください",
+             "en": "Not handed out again: {task}. {name} could not run just now; say so to try again"}
 PAUSED = {"zh": "额度快用完了（{window} {pct}），暂停派新活：{task}",
           "ja": "利用上限が近いため（{window} {pct}）新しい依頼を止めました：{task}",
           "en": "Plan usage nearly used up ({window} {pct}): not handing out {task}"}
 
 
 def parse_dispatch(text: str) -> list[tuple[int, str]]:
-    """The tasks the orchestrator handed out in its reply: [(session, instructions)]."""
-    return [(int(n), body.strip()) for n, body in _DISPATCH.findall(text or "") if body.strip()]
+    """The tasks the orchestrator handed out in its reply: [(session, instructions)]; a block written twice counts once."""
+    tasks: dict[tuple[int, str], str] = {}
+    for n, body in _DISPATCH.findall(text or ""):
+        if body.strip():
+            tasks.setdefault((int(n), same_task(body)), body.strip())
+    return [(n, body) for (n, _), body in tasks.items()]
+
+
+def alike(a: str, b: str) -> bool:
+    """Two tasks that ask for the same, perhaps in other words."""
+    return difflib.SequenceMatcher(None, same_task(a)[:600], same_task(b)[:600], autojunk=False).ratio() > 0.7
+
+
+def same_task(text: str) -> str:
+    """A task's words without its line breaks and spacing, to tell whether two are the same."""
+    return " ".join(text.split())
 
 
 def show_dispatch(text: str, lang: str = "zh") -> str:
@@ -417,7 +460,8 @@ def show_dispatch(text: str, lang: str = "zh") -> str:
         body = re.sub(r"\s+", " ", m.group(2)).strip()
         return tpl.format(n=m.group(1), task=body[:80] + ("…" if len(body) > 80 else ""))
 
-    return _DISPATCH_OPEN.sub("", _DISPATCH_SHOWN.sub(one, text or ""))
+    text = _STATUS_ECHO.sub("", text or "")
+    return _DISPATCH_OPEN.sub("", _DISPATCH_SHOWN.sub(one, _DISPATCH_FENCE.sub(r"\1", text)))
 
 
 class VibeHub(OrcaVoice):
@@ -432,6 +476,7 @@ class VibeHub(OrcaVoice):
         self.agents: dict[int, AnyAgent] = {}
         self.current = 1
         self.status: dict[int, dict] = {}
+        self._latin = False  # the last command to session 0 had no Chinese or Japanese in it (ACP)
         self._speak_fn = speak_fn  # tests: gets each line that would be read, instead of the voice
         # AirVibe's only voice (airvibe.talk): conversation mode and the "播报" lines, one at a time
         self.talk = talk if talk is not None else Talk(TalkSettings(), emit, lang=lang)
@@ -465,8 +510,14 @@ class VibeHub(OrcaVoice):
         if self.zero_first:
             self.current = ORCH
         self.assigned: dict[int, list[str]] = {}  # tasks the orchestrator gave a worker, oldest first
+        self.handed: set[tuple[int, str]] = set()  # what session 0 gave out since the user's last command to it
+        # what failed since then because the agent could not run: its task, the agent, and whether that agent cannot run
+        # anything now (no quota, not signed in)
+        self.failed: list[tuple[str, str, bool]] = []
         self.queued: dict[int, list[str]] = {}  # waiting for that worker to finish its current task
         self.reports: list[str] = []  # workers' results waiting for the orchestrator to be free
+        self._told: list[str] = []  # reports session 0 is working on
+        self._untold: list[str] = []  # ... and those it could not take because it could not run: told when it can
         self._starting: set[int] = set()  # a send is on its way (the agent is not busy yet)
         self._started: dict[int, float] = {}  # when each session last got a task (monotonic), for the auto limit
         self._tasks: set[asyncio.Task] = set()
@@ -494,9 +545,9 @@ class VibeHub(OrcaVoice):
 
     @property
     def orchestrating(self) -> bool:
-        """Session 0 plans and hands out work. Not with Orca, whose own orchestration does that, and not when
-        another coding agent runs the sessions (``agent``): session 0's hand-off protocol is Claude Code's."""
-        return self.settings.orchestrator and self.settings.driver != "orca" and not self._default_agent()
+        """Session 0 plans and hands out work, on Claude Code or the ACP agent that runs the sessions
+        (``agent``). Not with Orca, whose own orchestration does that, nor with T3 Code."""
+        return self.settings.orchestrator and self.settings.driver != "orca" and self._default_agent() != T3CODE
 
     def _default_agent(self) -> str:
         """``[vibe] agent``: the ACP agent every new session runs on ("" = Claude Code)."""
@@ -524,12 +575,17 @@ class VibeHub(OrcaVoice):
             target = self.targets.setdefault(n, hub or OrcaTarget("chat", ""))
             shots = self.state_path.parent / "vibe_shots" if self.state_path else None
             agent = OrcaAgent(self._orca_cli, lambda ev, n=n: self._on_event(n, ev), workspace=self.settings.cwd,
-                              target=target, shot_dir=shots)
+                              target=target, shot_dir=shots, agent=self.settings.orca_agent.strip() or "claude")
             if n in self.resume_ids:
                 agent.resume_id = self.resume_ids.pop(n)
             self.agents[n] = agent
             self.status[n] = {"agent": n, "state": "idle", "summary": "", "tool": "", "worktree": "",
                               "target": target.name}
+        if n == ORCH and n in self.agents and self.orchestrating and not self._works(n) \
+                and self.backends.get(n, "") != self._default_agent():  # ``agent`` was changed: session 0 follows it
+            self._spawn(self.agents.pop(n).close())
+            self.backends.pop(n, None)
+            self.resume_ids.pop(n, None)
         if n not in self.agents and n not in self.backends and self._default_agent():
             self.backends[n] = self._default_agent()  # [vibe] agent: Codex, Gemini, ... instead of Claude Code
         if n not in self.agents and n != ORCH and n not in self.backends and self._fallback():
@@ -546,9 +602,13 @@ class VibeHub(OrcaVoice):
         if n not in self.agents and name in self._acp_cmds:
             cmd = with_model(name, self._acp_cmds[name], self.settings.gemini_model)
             wt = self._worktree(n)
-            self.agents[n] = AcpAgent(self.settings, lambda ev, n=n: self._on_event(n, ev), name, cmd,
-                                      system_prompt=WORKER_PROMPT.format(n=n), permissions=self.settings.acp_permissions,
-                                      worktree=wt)
+            orch = n == ORCH and self.orchestrating
+            acp = AcpAgent(self.settings, lambda ev, n=n: self._on_event(n, ev), name, cmd,
+                           system_prompt=ORCH_PROMPT + ORCH_ACP if orch else WORKER_PROMPT.format(n=n),
+                           permissions=self.settings.acp_permissions, worktree=wt)
+            if orch:
+                acp.wrap, acp.plans = self._orch_message, lambda text: not self._hands_on(text)
+            self.agents[n] = acp
             if n in self.resume_ids:
                 self.agents[n].resume_id = self.resume_ids.pop(n)
             self.status[n] = {"agent": n, "state": "idle", "summary": "", "tool": "", "worktree": wt, "backend": name}
@@ -591,10 +651,12 @@ class VibeHub(OrcaVoice):
             a = self.agents.get(n)
             final = a.last_result if a else ev["result"]
             # blocks from the whole turn: a Stop hook may have asked for a second reply after them
-            dispatched = list(dict.fromkeys(parse_dispatch((a.turn_text if a else "") + "\n" + final)))
+            whole = a.turn_text if a else ""
+            dispatched = parse_dispatch(whole if final in whole else whole + "\n" + final)
             shown = show_dispatch(ev["result"], self.lang)
-            if dispatched and not parse_dispatch(final):  # the final reply no longer names them: add them
-                blocks = "".join(f'<dispatch to="{k}">{task}</dispatch>\n' for k, task in dispatched)
+            named = parse_dispatch(final)
+            if unnamed := [d for d in dispatched if d not in named]:  # the final reply leaves them out: add them
+                blocks = "".join(f'<dispatch to="{k}">{task}</dispatch>\n' for k, task in unnamed)
                 shown = shown.rstrip() + "\n" + show_dispatch(blocks, self.lang).rstrip()
             ev = {**ev, "result": shown}
         if t == "vibe_limits":
@@ -635,7 +697,8 @@ class VibeHub(OrcaVoice):
                 self._speak(tpl.get(self.lang, tpl["en"]).format(n=n, summary=st["summary"]), self.lang, kind=f"done:{n}")
         agent = self.agents.get(n)
         asking = None
-        if t == "vibe_done" and not orch:  # a worker stopped to ask, or permissions stopped it
+        # a worker stopped to ask, or permissions stopped it; over ACP also session 0 while it does something itself
+        if t == "vibe_done" and (not orch or n in self.backends):
             ask = parse_ask(agent.last_result if agent and agent.last_result else ev.get("result", ""))
             if ask:
                 st["asking"] = ask[0]
@@ -645,6 +708,8 @@ class VibeHub(OrcaVoice):
             elif ev.get("denied"):
                 asking = {"type": "vibe_ask", "agent": n, "kind": "permission", "question": "; ".join(ev["denied"]),
                           "options": []}
+                if n in self.backends:  # over ACP the refusal ended the turn: its task waits for the answer (Claude
+                    st["asking"] = asking["question"]  # Code goes on after one and reports what it did)
         self.emit({**ev, "agent": n})
         if asking:
             self._ask(n, asking, quiet=t == "vibe_done" and read)
@@ -652,9 +717,21 @@ class VibeHub(OrcaVoice):
             self._board()
         if orch and t == "vibe_done":
             for k, task in dispatched:
-                if k != ORCH:
-                    self.assign(k, task)
+                if k == ORCH:
+                    continue
+                if self._just_failed(k, task):
+                    self.emit({"type": "vibe_error", "agent": ORCH, "error": NOT_AGAIN.get(self.lang, NOT_AGAIN["en"]).format(
+                        task=task_label(task, 30), name=self._title(self.backends.get(k) or self._default_agent()))})
+                    continue
+                if (k, same_task(task)) in self.handed:  # it repeats a block of an earlier reply
+                    log.info("session 0 repeated a task of session %s: not handed out again", k)
+                    continue
+                self.handed.add((k, same_task(task)))
+                self.assign(k, task)
+            self.reports, self._told, self._untold = self._untold + self.reports, [], []
             self._flush_reports()
+        elif n == ORCH and t == "vibe_error" and agent and not agent.busy and self._told:
+            self._untold, self._told = self._told, []
         elif n != ORCH and (t == "vibe_done" or (t == "vibe_error" and agent and not agent.busy)):
             if st.get("asking"):  # waiting for the user's answer: the task is not done, nothing to report yet
                 pass
@@ -667,16 +744,30 @@ class VibeHub(OrcaVoice):
                     body = (agent.last_result if agent else ev.get("result", ""))[:2000]
                 else:
                     head, body = "failed", ev.get("error", "")
+                    if n in self.backends:  # no quota, signed out, crashed: the user decides what to do about it
+                        self.failed.append((task, self.backends[n], ev.get("code") in ("agent_quota", "agent_login", "agent_missing")))
+                        body += "\nThe agent could not run. Tell the user why; do not hand this task out again unless they say so."
                 self.reports.append(f"[report from #{n}] ({head}) task: {task_label(task, 60)}\nresult: {body}")
                 self.emit({"type": "vibe_report", "from": n, "to": ORCH, "ok": head == "done", "task": task_label(task, 60)})
                 self._flush_reports()
             self.start_waiting()
+        if t == "vibe_error" and n in self.backends and agent and not agent.busy:
+            self._speak(DIGEST_FAIL.get(self.lang, DIGEST_FAIL["en"]).format(n=n), self.lang, kind=f"done:{n}")
         if t in ("vibe_done", "vibe_error"):
             self._idle_later(n)
         if (t == "vibe_done" and not asking) or (t == "vibe_error" and agent and not agent.busy):
             self._maybe_notify(n, t, ev)
         if t == "vibe_done" and ev.get("needs_you") and self.orca:  # a chat AirVibe talks to stopped for the user
             self._spawn(self._poll_now())
+
+    def _just_failed(self, k: int, task: str) -> bool:
+        """Session 0 hands out by itself what just failed because the agent could not run (or more work for it)."""
+        name = self.backends.get(k) or self._default_agent()
+        return any(name == agent and (down or alike(task, old)) for old, agent, down in self.failed)
+
+    @staticmethod
+    def _title(name: str) -> str:
+        return BACKEND_TITLES.get(name or "claude", name)
 
     def _ask(self, n: int, ev: dict, quiet: bool = False) -> None:
         """Bring a worker's question (or a permission stop) to the user: overlay, voice, phone. ``quiet``: the
@@ -828,15 +919,18 @@ class VibeHub(OrcaVoice):
         """What session 0 gets for a command: the workers' state first, and whether to do it itself."""
         parts = []
         sessions = sorted({1, *self.known} - {ORCH})
-        idle = [k for k in sessions if not self._works(k) and not self.queued.get(k)]
+        idle = [k for k in sessions if not self._works(k) and not self.queued.get(k)
+                and not self.status.get(k, {}).get("asking")]
         idle.sort(key=lambda k: -self.status.get(k, {}).get("ended", 0))  # only the last used ones are named
         for k in sessions:
             if k in idle[IDLE_LISTED:]:
                 continue
             st, busy = self.status.get(k, {}), self._works(k)
-            line = f"#{k}" + (f" [{st['backend']}]" if st.get("backend") else "") + f" {'working' if busy else 'idle'}"
+            waits = not busy and bool(st.get("asking"))  # its task is not done
+            line = (f"#{k}" + (f" [{st['backend']}]" if st.get("backend") else "")
+                    + f" {'working' if busy else 'waiting for an answer from the user' if waits else 'idle'}")
             if st.get("task"):
-                line += f" ({'on' if busy else 'last'}: {st['task']})"
+                line += f" ({'on' if busy or waits else 'last'}: {st['task']})"
             if self.queued.get(k):
                 line += f", {len(self.queued[k])} queued"
             parts.append(line)
@@ -855,9 +949,19 @@ class VibeHub(OrcaVoice):
         elif self._budget("tight"):
             head += (f"\n[budget] plan usage {window} at {top:.0%}: keep tasks small and use one worker at a time "
                      "(dispatch the next step after the report)")
-        if not text.startswith("[report from") and _SELF.search(text):
+        if self._hands_on(text):
             head += "\n[do it yourself]"
+        if ORCH in self.backends:
+            if not text.startswith("[report from"):  # the reports are told in the language of the last command
+                self._latin = not _CJK.search(text)
+            if self._latin:
+                head = LANGUAGE + "\n" + head
         return head + "\n" + text
+
+    @staticmethod
+    def _hands_on(text: str) -> bool:
+        """The user tells session 0 to do this one itself."""
+        return not text.startswith("[report from") and bool(_SELF.search(text))
 
     def _spawn(self, coro) -> None:
         task = asyncio.ensure_future(coro)
@@ -979,7 +1083,7 @@ class VibeHub(OrcaVoice):
 
     def _bind_acp(self, name: str) -> int:
         """The session number of an ACP agent the user named: its session, else a new one."""
-        n = next((k for k, b in self.backends.items() if b == name), None)
+        n = next((k for k, b in self.backends.items() if b == name and (k != ORCH or not self.orchestrating)), None)
         if n is None:
             n = self._next_free()
             self.backends[n] = name
@@ -1006,7 +1110,8 @@ class VibeHub(OrcaVoice):
             if busy is not None:  # run it after the busy worker's task instead of in parallel
                 n = busy
         agent = self._agent(n)
-        queued = bool(agent.busy or n in self._starting or self.queued.get(n)) or not self._room()
+        waits = self.status.get(n, {}).get("asking")  # for the user's answer, which this task is not
+        queued = bool(agent.busy or n in self._starting or self.queued.get(n) or waits) or not self._room()
         self.emit({"type": "vibe_dispatch", "from": ORCH, "to": n, "task": task_label(task, 60), "text": task[:2000],
                    "queued": queued})
         if queued:
@@ -1037,7 +1142,8 @@ class VibeHub(OrcaVoice):
         orch = self._agent(ORCH)
         if orch.busy or ORCH in self._starting:
             return  # its next vibe_done tries again
-        text, self.reports = "\n\n".join(self.reports), []
+        self._told, self._untold, self.reports = self._untold + self.reports, [], []
+        text = "\n\n".join(self._told)
         self._start(ORCH, text, track=False)
 
     async def command(self, text: str) -> int | None:
@@ -1132,6 +1238,9 @@ class VibeHub(OrcaVoice):
         self.current = n
         agent = self._agent(n)
         self._board()
+        if n == ORCH:
+            self.handed.clear()  # a new request: the same task may be wanted again
+            self.failed.clear()
         if rest:  # pending screenshots go with it ("切到2号" alone or an overlay command keeps them waiting)
             images, self.shots = self.shots, []
             self.status.get(n, {}).pop("asking", None)  # whatever it asked, this is the answer
@@ -1253,7 +1362,7 @@ class VibeHub(OrcaVoice):
             self._fell_back.discard(k)
         self.unfinished = [(k, t) for k, t in self.unfinished if n is not None and k != n]
         if n is None:
-            self.reports = []
+            self.reports, self._told, self._untold = [], [], []
             self.resume_ids = {}
             self.targets = {}
             self.backends = {}

@@ -68,14 +68,14 @@
     vibe.sttLoading = Boolean(on);
     setVState(vibe.shown || 'idle'); miniState(vibe.shown || 'idle');
   }
-  // an error in the UI language when the engine names it (ev.code: an agent not installed or not signed in), else
+  // an error in the UI language when the engine names it (ev.code: an agent not installed, signed out, out of quota ...), else
   // the engine's own words
   function errText(ev) {
     const key = `overlay.err.${ev.code}`;
     if (!ev.code || !I18N.t.has(key)) return ev.error;
     const login = `overlay.err.login.${ev.agent_name}`;
     const hint = I18N.t.has(login) ? I18N.t(login) : I18N.t('overlay.err.login.other');
-    return I18N.t(key, { name: ev.agent_name || '', command: ev.command || '', hint });
+    return I18N.t(key, { name: ev.agent_name || '', command: ev.command || '', detail: ev.detail || '', hint });
   }
   function paintView() {  // the overlay now shows another session: its last command, steps and reply
     const v = viewOf(vibe.current);

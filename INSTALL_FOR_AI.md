@@ -9,7 +9,7 @@ silently. To see whether a release exists: `gh release list -R VincentBibuba/Air
 and for macOS / Linux (a POSIX shell).
 
 AirVibe is a local voice layer for coding agents: speech recognition on the user's own machine, dictation
-into any window, and voice commands to Claude Code, Codex, Gemini CLI, Orca or T3 Code. On Windows 10/11
+into any window, and voice commands to Claude Code, Codex, Antigravity, DSH, Gemini CLI, Orca or T3 Code. On Windows 10/11
 everything works. On macOS the keys, dictation and the overlay app work with the Accessibility permission, screen
 context does not, and the keys, the paste and the microphone were never tried on a real Mac (see
 [macOS today](#macos-today)).
@@ -187,7 +187,7 @@ message only when they apply.
    | Orca | `orca` | Free app; must be running; turn Orca's own voice dictation off |
    | T3 Code | `t3code` | Free app running with Claude Code or Codex signed in; its CLI `npm i -g t3` |
    | Gemini CLI | `gemini` | Only with a free API key from https://aistudio.google.com/apikey, set by the user as `GEMINI_API_KEY` (the free "Sign in with Google" tier ended on 2026-06-18) |
-   | Antigravity CLI | `antigravity` | Free personal Google account, weekly quota; the user signs in once with `agy` |
+   | Antigravity CLI | `antigravity` | Free personal Google account, weekly quota; the user signs in once with `agy`. Asks permission before every command and edit, even to list files: ask the user the permission question below |
    | DeepSeek Harness (DSH) | `dsh` | Billed per use by DeepSeek with the user's own API key (`dsh web`, Settings › Models); runs without its own sandbox (docs/en/agents.md) |
    | GitHub Copilot CLI, Cursor, other IDE agents | (none) | Not a backend: on Windows dictation still types into their chat box like into any window |
 
@@ -225,6 +225,11 @@ Only when they apply, in the same message:
   into the user profile? With `--yes` it does so without asking, and uv's own installer adds its folder
   (`%USERPROFILE%\.local\bin` on Windows, `~/.local/bin` elsewhere) to the user's PATH for good: a lasting change,
   so say so. No administrator rights are needed.
+- **Antigravity's permissions**, if they choose Antigravity: it asks before every command and edit, even to list
+  files. Which do they want? `ask` (the default): each session stops and waits until they say "task one, yes".
+  `allow`: it works without asking, and can then change any file and run any command, so only in a project under git.
+  Do not choose for them; with no answer, or "defaults", leave `ask` and tell them it will stop. For `allow`, after
+  step 6: `airvibe config set vibe.acp_permissions allow` (`airvibe` as in step 7); it holds for sessions opened after that.
 - **Mainland China**: when the system language is Simplified Chinese, ask whether they are in mainland China; if so,
   add `--china` (`/CHINA`): download mirrors for Python, the packages and the speech model.
 

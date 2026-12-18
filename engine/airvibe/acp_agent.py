@@ -12,6 +12,10 @@ turn's ``vibe_done`` ``denied``, which the hub brings to the user as a permissio
 phone), the same way as a Claude Code permission stop. Saying yes to that session ("1号，允许" / "yes")
 runs the next turn with permission. ``"allow"`` allows each request once without asking.
 
+Session 0 (``plans``) hands work out and must not change the project: each turn but a "do it yourself" one runs
+in the agent's read-only session mode when it has one (Codex "read-only", Gemini CLI "plan"; DSH is started with
+``DSH_PERMISSION_MODE=read-only`` for it), and what it asks permission for is refused without ending the turn or asking the user.
+
 AirVibe never signs in for the agent (that could pop a browser): when the agent says it needs a login, the
 session reports how to sign in once in a terminal. Everything here runs on the event loop (asyncio
 subprocess), so events are never emitted from another thread.
@@ -71,7 +75,7 @@ LOGIN_HINT = {
     "dsh": "run `dsh web` once and save your DeepSeek API key in Settings > Models (or set DEEPSEEK_API_KEY)",
 }
 # "允许" / "可以。" / "yes" / "go ahead" / "許可します": the user lets the refused step happen (whole start only)
-_YES = re.compile(r"^\s*(?:允许|可以|同意|批准|准了|没问题|继续|好的?|行|許可(?:します)?|いいよ|いいです|はい|どうぞ"
+_YES = re.compile(r"^\s*(?:0号，)?(?:允许|可以|同意|批准|准了|没问题|继续|好的?|行|許可(?:します)?|いいよ|いいです|はい|どうぞ"
                   r"|yes|ok(?:ay)?|allow(?:\s+it)?|approved?|go\s+ahead)(?=[\s,，、。.!！]|$)", re.IGNORECASE)
 
 
@@ -90,9 +94,27 @@ def describe(tool: dict) -> str:
     return title
 
 
+_READ_ONLY = re.compile(r"read[-_ ]?only", re.IGNORECASE)
+_LOOKS = ("read", "search", "think")  # ACP tool kinds that change nothing
+MAX_REFUSED = 5  # a planning turn that keeps asking for what it may not do is ended
+# Antigravity ends its turn at a refusal without a word (2026-12-17): told once, in the same turn, what it can do
+REFUSED_NOTE = """[note] That was refused: while you plan you change nothing and run no commands. Answer the message \
+above now: hand the work out in <dispatch to="N"> blocks, or say in a sentence what you need from the user."""
+
+
+def read_only_mode(modes: list[dict]) -> str:
+    """The id of the session mode that only reads: called so ("read-only"), or described so (Gemini CLI's "plan")."""
+    for key in ("id", "name", "description"):
+        for m in modes:
+            if _READ_ONLY.search(str(m.get(key) or "")) and m.get("id"):
+                return str(m["id"])
+    return ""
+
+
 class AcpError(RuntimeError):
     """``kind`` names an error the overlay words in the UI language (overlay.err.<kind> in app/src/i18n):
-    "agent_missing" (``params``: command) or "agent_login"; the message is the English fallback."""
+    "agent_missing" (``params``: command), "agent_login", "agent_quota" (``params``: detail, the agent's own words),
+    "agent_gone" (its process ended) or "agent_silent"; the message is the English fallback."""
 
     def __init__(self, message: str, code: int | None = None, kind: str = "", params: dict | None = None) -> None:
         super().__init__(message)
@@ -104,6 +126,29 @@ class AcpError(RuntimeError):
         """The vibe_error the overlay shows."""
         ev = {"type": "vibe_error", "error": f"{name}: {self}"}
         return {**ev, "code": self.kind, "agent_name": name, **self.params} if self.kind else ev
+
+
+_QUOTA = re.compile(r"quota|usage limit|rate.?limit|too many requests|resource.?exhausted|insufficient.?(?:balance|funds|credit)"
+                    r"|out of credits|\b(?:429|402)\b", re.IGNORECASE)
+_LOGIN = re.compile(r"authentication (?:is )?required|not (?:logged|signed) in|unauthori[sz]ed|(?:log|sign) ?in again|\b401\b"
+                    r"|(?:invalid|incorrect|expired|missing) (?:api.?key|token|credentials)|api key not (?:valid|found)", re.IGNORECASE)
+_RETRY = re.compile(r"(?:please )?(?:re)?try (?:again )?(?:in|at|after|on) [^\n]{1,60}", re.IGNORECASE)
+
+
+def explain(name: str, exc: AcpError) -> AcpError:
+    """A failed turn in plain words: out of quota, signed out, or the agent's own message as it is."""
+    text = " ".join(str(exc).split())
+    if exc.kind:
+        return exc
+    if _QUOTA.search(text):
+        first = re.split(r"(?<=[.!])\s", text, maxsplit=1)[0][:160]
+        retry = _RETRY.search(str(exc))
+        detail = first + (" " + retry.group(0).strip(" .") if retry and retry.group(0) not in first else "")
+        return AcpError(f"its quota is used up for now ({detail})", exc.code, kind="agent_quota", params={"detail": detail})
+    if exc.code == AUTH_REQUIRED or _LOGIN.search(text):
+        return AcpError(f"not signed in: {LOGIN_HINT.get(name, 'sign in once in a terminal')} (AirVibe does not sign in for you)",
+                        AUTH_REQUIRED, kind="agent_login")
+    return exc
 
 
 def agent_commands(configured: dict | None = None) -> dict[str, str | list[str]]:
@@ -199,6 +244,8 @@ class AcpAgent:
         self.permissions = permissions  # "ask" | "allow"
         self.worktree = worktree  # non-empty: work in the git worktree of this name (airvibe.worktrees.ensure)
         self.wrap: Callable[[str], str] | None = None
+        # session 0: whether it only plans for this command, without changing anything; None: a worker
+        self.plans: Callable[[str], bool] | None = None
         self.note = ""
         self.resume_id = ""  # an ACP session to continue (session/load) after an AirVibe restart
         self.session_id = ""
@@ -217,9 +264,18 @@ class AcpAgent:
         self._primed = False  # the system prompt went out with a first command
         self._allow = False  # this turn may do what it asks permission for
         self._cancelled = False  # this turn was cancelled after a refusal
+        self._planning = False  # this turn only plans (``plans``)
+        self._refused = 0  # what a planning turn was refused
+        self._mode = ""  # the session mode now, the one that only reads, and the agent's own
+        self._look_mode = ""
+        self._work_mode = ""
+        self._tools: dict[str, str] = {}  # this turn's tool calls by id: DSH asks permission with the id alone
+        self._running: set[str] = set()  # this turn's tool calls that have not ended
+        self._heard = 0.0  # when the agent last sent anything (monotonic)
         self._loading = False  # session/load replays the old conversation: not shown
         self._reply = ""
         self._last_text = ""
+        self._counted: int | None = None  # tokens the agent reported for the running turn itself
         self._used = 0  # usage_update: tokens in the session's context now
         self._used_at_start = 0  # ... when this turn started
         self._cost_usd: float | None = None  # usage_update: the session's cost so far, when it is in USD
@@ -242,7 +298,7 @@ class AcpAgent:
         except TimeoutError as exc:
             raise AcpError(f"{self.name}: no answer to {method}") from exc
         except (ConnectionError, OSError) as exc:
-            raise AcpError(f"{self.name} exited") from exc
+            raise AcpError("it stopped unexpectedly; the next command starts it again", kind="agent_gone") from exc
         finally:
             self._pending.pop(rid, None)
 
@@ -251,6 +307,7 @@ class AcpAgent:
             line = await proc.stdout.readline()
             if not line:
                 break
+            self._heard = time.monotonic()
             try:
                 msg = json.loads(line)
             except ValueError:
@@ -262,7 +319,10 @@ class AcpAgent:
                 if fut and not fut.done():
                     err = msg.get("error")
                     if err:
-                        fut.set_exception(AcpError(str(err.get("message") or err), err.get("code")))
+                        data = err.get("data") if isinstance(err.get("data"), dict) else {}
+                        more = str(data.get("details") or data.get("message") or "")  # "Internal error" alone says nothing
+                        said = str(err.get("message") or err)
+                        fut.set_exception(AcpError(f"{said}: {more}" if more and more not in said else said, err.get("code")))
                     else:
                         fut.set_result(msg.get("result") or {})
             elif "id" in msg:  # the agent asks AirVibe something
@@ -271,26 +331,31 @@ class AcpAgent:
                 self._update((msg.get("params") or {}).get("update") or {})
         for fut in self._pending.values():
             if not fut.done():
-                fut.set_exception(AcpError(f"{self.name} exited"))
+                fut.set_exception(AcpError("it stopped unexpectedly; the next command starts it again", kind="agent_gone"))
 
     def _answer(self, msg: dict) -> None:
         method, params = msg.get("method"), msg.get("params") or {}
         if method == "session/request_permission":
             tool = params.get("toolCall") or {}
-            what = " ".join((describe(tool) or str(tool.get("kind") or "") or "a tool call").split())[:120]
+            what = " ".join((describe(tool) or self._tools.get(str(tool.get("toolCallId"))) or str(tool.get("kind") or "")
+                             or "a tool call").split())[:120]
             options = [o for o in params.get("options") or [] if isinstance(o, dict)]
             choice = next((o for k in ("allow_once", "allow_always") for o in options if o.get("kind") == k), None)
-            if not self._allow:
+            if self._planning and tool.get("kind") not in _LOOKS:
+                # session 0 hands this out instead of doing it: a plain no, and the turn goes on
+                self._refused += 1
+                log.info("%s may not do this while it plans: %s", self.name, what)
+                choice = next((o for o in options if o.get("kind") == "reject_once"), None)
+                if self._refused > MAX_REFUSED:
+                    self._cancel(params.get("sessionId"))
+                    choice = None
+            elif not self._allow and not self._planning:
                 # refused: the turn ends here and the user is asked. Gemini CLI does not stop on a rejection (it
                 # tried other ways until a 300 s check gave up, 2026-12-11), so the turn is cancelled (ACP
                 # session/cancel) and the request, like any after a cancel, gets the "cancelled" outcome
                 self.denied.append(what)
                 choice = None
-                sid = params.get("sessionId") or self.session_id
-                if sid and not self._cancelled:
-                    self._cancelled = True
-                    with contextlib.suppress(AcpError, OSError):
-                        self._write({"method": "session/cancel", "params": {"sessionId": sid}})
+                self._cancel(params.get("sessionId"))
             outcome = {"outcome": "selected", "optionId": choice["optionId"]} if choice else {"outcome": "cancelled"}
             reply = {"id": msg["id"], "result": {"outcome": outcome}}
         else:  # AirVibe offers no file system or terminal to the agent (it uses its own)
@@ -298,7 +363,16 @@ class AcpAgent:
         with contextlib.suppress(AcpError, OSError):
             self._write(reply)
 
+    def _cancel(self, sid: str | None) -> None:
+        sid = sid or self.session_id
+        if sid and not self._cancelled:
+            self._cancelled = True
+            with contextlib.suppress(AcpError, OSError):
+                self._write({"method": "session/cancel", "params": {"sessionId": sid}})
+
     def _update(self, up: dict) -> None:
+        if up.get("sessionUpdate") == "current_mode_update":
+            self._mode = str(up.get("currentModeId") or self._mode)
         if self._loading or not self.busy:
             return
         kind = up.get("sessionUpdate")
@@ -313,7 +387,12 @@ class AcpAgent:
         elif kind == "agent_message_chunk" and content.get("type") == "text" and content.get("text"):
             self._reply += content["text"]
             self.emit({"type": "vibe_text", "text": self._reply})
+        elif kind == "tool_call_update" and up.get("status") in ("completed", "failed"):
+            self._running.discard(str(up.get("toolCallId")))
         elif kind == "tool_call":
+            if up.get("status") not in ("completed", "failed"):
+                self._running.add(str(up.get("toolCallId")))
+            self._tools[str(up.get("toolCallId"))] = describe(up)
             if self._reply.strip():  # text before a tool call is narration; the next text replaces it
                 self.turn_text += self._reply.strip() + "\n"
                 self._last_text = self._reply.strip()
@@ -328,6 +407,37 @@ class AcpAgent:
             self.emit({"type": "vibe_tool", "name": kind or "tool", "detail": " ".join(detail.split())[:90]})
 
     # ---- the session ----
+    def _process_env(self) -> dict[str, str]:
+        """The variables of the agent's command. DSH has no session modes and keeps what a session was opened with, so
+        session 0's only reads; what it asks for is allowed while it does something itself (``_full_access``)."""
+        env = command_env(self.command)
+        if self.plans is not None and (self.name == "dsh" or "DSH_PERMISSION_MODE" in env):
+            env["DSH_PERMISSION_MODE"] = "read-only"
+        return env
+
+    def _full_access(self) -> bool:
+        """The user's own command gives DSH full access (``airvibe setup --agent dsh`` writes it so)."""
+        return command_env(self.command).get("DSH_PERMISSION_MODE") == "danger-full-access"
+
+    def _take_modes(self, opened: dict) -> None:
+        """The session modes in the answer to session/new, load or resume."""
+        modes = opened.get("modes") if isinstance(opened.get("modes"), dict) else {}
+        known = [m for m in modes.get("availableModes") or [] if isinstance(m, dict) and m.get("id")]
+        self._mode = str(modes.get("currentModeId") or "")
+        self._look_mode = read_only_mode(known)
+        if self._mode != self._look_mode:
+            self._work_mode = self._mode
+        elif not self._work_mode:  # continued after a restart, still in the mode session 0 planned in
+            ids = [str(m["id"]) for m in known if m["id"] != self._look_mode]
+            self._work_mode = next((i for i in ("agent", "default") if i in ids), ids[0] if ids else "")
+
+    async def _set_mode(self, sid: str) -> None:
+        want = self._look_mode if self._planning else self._work_mode
+        if self.plans is None or not want or want == self._mode:
+            return
+        await self._rpc("session/set_mode", {"sessionId": sid, "modeId": want}, timeout=INIT_TIMEOUT_S)
+        self._mode = want
+
     async def _ensure(self) -> str:
         if self._proc and self._proc.returncode is None and self.session_id:
             return self.session_id
@@ -348,7 +458,7 @@ class AcpAgent:
         self._proc = await asyncio.create_subprocess_exec(
             *argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             cwd=cwd, limit=1 << 24,
-            env=child_env(NO_BROWSER="true", **command_env(self.command)))  # never a browser login from here
+            env=child_env(NO_BROWSER="true", **self._process_env()))  # never a browser login from here
         self._reader = asyncio.ensure_future(self._read(self._proc))
         init = await self._rpc("initialize", {
             "protocolVersion": PROTOCOL_VERSION,
@@ -356,11 +466,11 @@ class AcpAgent:
             "clientInfo": {"name": "airvibe", "title": "AirVibe", "version": CLIENT_VERSION}}, timeout=INIT_TIMEOUT_S)
         self._caps = init.get("agentCapabilities") or {}
         sid = ""
-        if self.resume_id and self._caps.get("loadSession"):
+        if self.resume_id and self._continues():
             self._loading = True
             try:
-                await self._rpc("session/load", {"sessionId": self.resume_id, "cwd": cwd, "mcpServers": []},
-                                timeout=INIT_TIMEOUT_S)
+                self._take_modes(await self._rpc(self._continues(), {"sessionId": self.resume_id, "cwd": cwd,
+                                                                     "mcpServers": []}, timeout=INIT_TIMEOUT_S))
                 sid, self._primed = self.resume_id, True
             except AcpError:
                 log.info("%s could not continue session %s; starting a new one", self.name, self.resume_id)
@@ -369,14 +479,13 @@ class AcpAgent:
         self.resume_id = ""
         if not sid:
             try:
-                sid = str((await self._rpc("session/new", {"cwd": cwd, "mcpServers": []},
-                                           timeout=INIT_TIMEOUT_S)).get("sessionId") or "")
+                opened = await self._rpc("session/new", {"cwd": cwd, "mcpServers": []}, timeout=INIT_TIMEOUT_S)
+                sid = str(opened.get("sessionId") or "")
+                self._take_modes(opened)
             except AcpError as exc:
-                if exc.code == AUTH_REQUIRED or "auth" in str(exc).lower():
-                    hint = LOGIN_HINT.get(self.name, "sign in once in a terminal")
-                    raise AcpError(f"not signed in: {hint} (AirVibe does not sign in for you)",
-                                   AUTH_REQUIRED, kind="agent_login") from exc
-                raise
+                if "auth" in str(exc).lower() and not exc.kind:
+                    exc.code = AUTH_REQUIRED
+                raise explain(self.name, exc) from exc
             if not sid:
                 raise AcpError(f"{self.name} opened no session")
             self._primed = False
@@ -384,6 +493,12 @@ class AcpAgent:
         self.emit({"type": "vibe_session", "id": sid, "cwd": cwd, "billing": "acp", "backend": self.name,
                    "worktree": self.worktree})
         return sid
+
+    def _continues(self) -> str:
+        """The request that goes on with an earlier conversation, "" when the agent has none (DSH: session/resume)."""
+        if self._caps.get("loadSession"):
+            return "session/load"
+        return "session/resume" if (self._caps.get("sessionCapabilities") or {}).get("resume") is not None else ""
 
     async def send(self, text: str, images: list[bytes] | None = None) -> None:
         """One command; ``images`` (JPEG screenshots) go along when the agent takes images."""
@@ -401,21 +516,24 @@ class AcpAgent:
         self.emit({"type": "vibe_user", "text": text, **({"images": len(images)} if images else {})})
         self.emit({"type": "vibe_state", "state": "working"})
         content = self.wrap(text) if self.wrap else text
-        allowed_now = self.permissions == "allow" or bool(self.denied and is_yes(text))
-        if self.denied and allowed_now and self.permissions != "allow":
+        allowed_now = self.permissions == "allow" or bool(self.denied and is_yes(text)) or self._full_access()
+        if self.denied and is_yes(text) and self.permissions != "allow":
             content = ("[note] The user allowed what was refused in your last turn: " + "; ".join(self.denied)
                        + ". Do it now.\n\n" + content)
-        self.denied = []
+        self._planning = bool(self.plans and self.plans(text) and not (self.denied and is_yes(text)))
+        self.denied, self._refused, self._tools, self._running = [], 0, {}, set()
         if self.note:
             content, self.note = f"{self.note}\n\n{content}", ""
         try:
             sid = await self._ensure()
+            await self._set_mode(sid)
         except (AcpError, OSError) as exc:
             log.warning("%s could not start: %s", self.name, exc)
             await self.close()
             self.emit(exc.event(self.name) if isinstance(exc, AcpError)
                       else {"type": "vibe_error", "error": f"{self.name}: {exc}"})
             self.emit({"type": "vibe_state", "state": "idle"})
+            await self._next()  # a command that came meanwhile is not left waiting
             return
         if self.system_prompt and not self._primed:
             content = f"{self.system_prompt}\n\n{content}"
@@ -430,12 +548,37 @@ class AcpAgent:
         self._allow, self._cancelled = allowed_now, False
         self._turn = asyncio.ensure_future(self._prompt(sid, blocks, started))
 
-    async def _prompt(self, sid: str, blocks: list[dict], started: float) -> None:
+    SILENT_S = 900.0  # an agent that sends nothing this long, with no tool call of its own running, is stuck
+
+    async def _ask_agent(self, sid: str, blocks: list[dict]) -> dict:
+        """session/prompt: as long as the agent works, however long its commands run."""
+        self._heard = time.monotonic()
+        turn = asyncio.ensure_future(self._rpc("session/prompt", {"sessionId": sid, "prompt": blocks}))
         try:
-            res = await self._rpc("session/prompt", {"sessionId": sid, "prompt": blocks})
+            while not (await asyncio.wait({turn}, timeout=min(self.SILENT_S / 4, 30)))[0]:
+                if time.monotonic() - self._heard > self.SILENT_S and not self._running:
+                    raise AcpError("no sign of life for a long time, so it was stopped; the next command starts it again",
+                                   kind="agent_silent")
+            res = turn.result()
+            used = (res.get("usage") or {}).get("totalTokens") if isinstance(res.get("usage"), dict) else None
+            if isinstance(used, int | float) and used > 0:
+                self._counted = (self._counted or 0) + int(used)
+            return res
+        finally:
+            turn.cancel()
+
+    async def _prompt(self, sid: str, blocks: list[dict], started: float) -> None:
+        self._counted = None
+        try:
+            res = await self._ask_agent(sid, blocks)
+            if self._planning and self._refused and not self._reply.strip() and "<dispatch" not in self.turn_text:
+                self._refused, self._cancelled = 0, False
+                res = await self._ask_agent(sid, [{"type": "text", "text": REFUSED_NOTE}])
         except AcpError as exc:
+            if exc.kind in ("agent_gone", "agent_silent"):
+                await self._stop()
             self.busy = False
-            self.emit({"type": "vibe_error", "error": f"{self.name}: {exc}"})
+            self.emit(explain(self.name, exc).event(self.name))
             self.emit({"type": "vibe_state", "state": "idle"})
             await self._next()
             return
@@ -457,8 +600,11 @@ class AcpAgent:
         await self._next()
 
     def _turn_tokens(self) -> int | None:
-        """This turn's tokens: how much the agent's context grew during it (ACP ``usage_update`` ``used``; the
-        prompt response carries no usage). None when the agent sent no usage_update this turn."""
+        """This turn's tokens: the agent's own count in the prompt's answer (Codex, Antigravity, Gemini CLI: every
+        request of the turn, cached input included, as Claude Code counts), else how much its context grew (DSH sends
+        only ``usage_update`` ``used``, so this is less than what it read). None when it sent neither."""
+        if self._counted:
+            return self._counted
         grown = self._used - self._used_at_start
         return grown if grown > 0 else None
 
@@ -480,7 +626,7 @@ class AcpAgent:
         """End the process of an idle session; the next command continues its conversation. False: nothing to end, or
         the agent cannot load a conversation again (it keeps its process)."""
         alive = self._proc is not None and self._proc.returncode is None
-        if self.busy or not alive or not self.session_id or not self._caps.get("loadSession"):
+        if self.busy or not alive or not self.session_id or not self._continues():
             return False
         await self.close()
         return True

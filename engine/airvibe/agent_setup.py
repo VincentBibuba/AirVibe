@@ -2,8 +2,8 @@
 
 Agents (``airvibe setup --agent ...``):
 
-* ``claude``: AirVibe runs Claude Code sessions itself (``claude -p``); session 0 hands work to sessions 1 and 2.
-* ``codex`` / ``gemini`` / ``antigravity``: every session runs on that agent through ACP (``[vibe] agent``);
+* ``claude``: AirVibe runs Claude Code sessions itself (``claude -p``); session 0 hands work to the others.
+* ``codex`` / ``gemini`` / ``antigravity``: every session, session 0 too, runs on that agent through ACP (``[vibe] agent``);
   Codex needs the ``codex-acp`` adapter. AirVibe never signs in for an agent: it says which command to run once.
 * ``dsh``: DeepSeek Harness through ACP, as an agent of the user's own (``[vibe.acp_agents] dsh = "dsh --profile
   acp"``); billed per use by DeepSeek, with the API key the user saved in DSH.
@@ -287,16 +287,51 @@ def pick_hub(bots: list[dict]) -> str:
     return ""
 
 
+# what the command bot does with a request (the flags are those of `orca orchestration worker-start --help`, Orca
+# 1.4); the "[waiting for workers]" line tells airvibe.orca_driver that a later reply of the chat sums up
+HUB_RULES = """  Every message is something I said out loud. Answer in one to three short sentences, in my language.
+  1. If one of my bots ({bots}) fits, send it there with `orca agent send` and say so.
+  2. If it is a question you can answer in a moment, answer it.
+  3. Everything else is work for Orca workers; never do it yourself. Split it into parts that do not depend
+     on each other (one part stays one part; at most 4 at once) and start one worker for each, all from one
+     shell command, with the spec in a file of its own, outside the repository:
+       orca orchestration worker-start --environment local --spec-file <file> --task-title "<title>"
+         --worktree new-child --name <short-name> --repo path:<repository> --agent <agent>
+     <agent> is the one I name (codex, antigravity, dsh, claude, ...), else the one you run on. In a folder
+     that is no Git repository use --worktree path:<folder> and leave out --name and --repo. Each spec says
+     everything the worker needs: the goal, the files, the limits, how to check the result, to commit on its
+     own branch, and: "If something is the user's to decide, do not ask and do not choose: leave it undone and
+     report with the question." Do not start the same part twice; if a start fails, tell me why.
+  4. Then end your turn; Orca wakes you when a worker reports or asks. Do not poll. While workers still run,
+     end each reply with this line of its own: [waiting for workers]
+  5. When a report holds a question for me, ask me, and end your turn. My answer goes to that worker, which
+     then goes on: orca orchestration send --to dispatch:<dispatch id> --subject "<topic>" --body "<answer>"
+     A worker that asks in the middle of its work: answer at once with `orca orchestration reply`, that it
+     leaves this undone and reports with the question. Without a reply Orca tells it to decide by itself.
+  6. When all have reported, sum up what each one did, on which branch, and what failed, without that line."""
+
 HUB_CARD = """Paste this into any Orca chat (the agent there offers the bot as a card; accept it):
 
   Create a bot for me with `orca bot create --offer`: name "{name}", purpose "Takes every voice command
-  that names no bot or chat and hands it to the right one". It should: read the command; if one of my
-  bots ({bots}) fits, send it there with `orca agent send`; if it is a one-off coding task, open a new
-  chat in the right repository; answer in one or two sentences what it did, in the language I spoke.
-  It never does long work itself.
+  that names no bot or chat, splits it and hands it to the right bot or to new workers", and these rules
+  as what it does (--does):
+""" + HUB_RULES + """
 
 Then run:  airvibe setup --agent orca --hub "{name}"
 """
+
+HUB_UPDATE = """To have it split a request over several agents, send this to its chat once:
+
+  From now on, work like this, and write it into your SOUL.md:
+""" + HUB_RULES + "\n"
+
+
+# the user's choice, so setup only says it: of the agents tried, Antigravity alone asks before every command, also one
+# that lists files (13 requests in one run of three small tasks), so a first-time user finds each session stopped
+ANTIGRAVITY_ASKS = """! Antigravity asks permission before every command and edit, even to list files. Your choice (vibe.acp_permissions):
+    ask (the default): each session stops and waits for you; say "task one, yes" to let it go on
+    allow: it works without asking, and can then change any file and run any command: use a project under git
+      airvibe config set vibe.acp_permissions allow     (for sessions opened after that)"""
 
 
 @dataclass
@@ -410,7 +445,10 @@ def setup_agent(agent: str, data_dir: Path, workdir: str = "", hub: str = "",
         if agent == "dsh":  # not a preset: the command that starts it over ACP
             text = toml_set(text, "vibe.acp_agents", "dsh", DSH_COMMAND)
         if agent != "claude":
-            out.append(f"Unaddressed commands go to a {info.title} session; say \"new session, ...\" for another one.")
+            out.append(f"A command without a number goes to session 0 (also {info.title}), which splits it and hands it to "
+                       "the others; \"task one, ...\" skips it. One session for everything: vibe.orchestrator = false")
+        if agent == "antigravity":
+            out.append(ANTIGRAVITY_ASKS)
     elif agent == "orca":
         text = toml_set(text, "vibe", "driver", "orca")
         from .orca_driver import spoken_names
@@ -436,6 +474,7 @@ def setup_agent(agent: str, data_dir: Path, workdir: str = "", hub: str = "",
             text = toml_set(text, "vibe", "orca_hub", chosen)
             text = toml_set(text, "vibe.orca_aliases", "hub", chosen)
             out.append(f"✓ Command bot: {chosen!r}. Anything you say without a name goes to it.")
+            out.append(HUB_UPDATE.format(bots=", ".join(n for n in names if n != chosen) or "none yet"))
         else:
             out.append(HUB_CARD.format(name="Command", bots=", ".join(names) or "none yet"))
         for b in bots:

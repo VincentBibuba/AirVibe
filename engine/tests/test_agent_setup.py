@@ -5,7 +5,9 @@ import tomllib
 import pytest
 
 from airvibe import agent_setup
+from airvibe.acp_agent import _YES
 from airvibe.agent_setup import pick_hub, setup_agent, toml_set, toml_set_fast_role
+from airvibe.vibe_hub import parse_command
 
 
 def test_toml_set_replaces_in_place_and_keeps_comments_and_other_sections():
@@ -68,6 +70,16 @@ def test_missing_cli_and_sign_in_are_reported_with_the_command(tmp_path, monkeyp
     assert any("codex login" in ln for ln in res.lines)
 
 
+def test_antigravity_says_that_it_stops_for_permission_and_leaves_the_choice_to_the_user(tmp_path, installed):
+    note = next(ln for ln in setup_agent("antigravity", tmp_path).lines if "permission" in ln)
+    assert "task one, yes" in note and "config set vibe.acp_permissions allow" in note and "under git" in note
+    assert "acp_permissions" not in (tmp_path / "config.toml").read_text(encoding="utf-8")  # nothing set for them
+    n, rest = parse_command("task one, yes", {1})[1:]
+    assert n == 1 and _YES.match(rest)  # what the note tells them to say works
+    for other in ("codex", "dsh", "gemini", "claude"):  # they do not ask before each command
+        assert not any("acp_permissions" in ln for ln in setup_agent(other, tmp_path).lines)
+
+
 BOTS = [{"name": "Docs", "specialty": "writes the docs"}, {"name": "调度 Hub", "specialty": "routes my requests"},
         {"name": "家务 Home", "specialty": "groceries"}]
 
@@ -81,11 +93,14 @@ def test_orca_picks_the_command_bot_from_the_users_bots(tmp_path, installed):
     vibe = tomllib.loads((tmp_path / "config.toml").read_text(encoding="utf-8"))["vibe"]
     assert vibe["driver"] == "orca" and vibe["orca_hub"] == "调度 Hub" and vibe["orca_aliases"]["hub"] == "调度 Hub"
     assert any("家务" in ln for ln in res.lines)
+    rules = next(ln for ln in res.lines if "worker-start" in ln)  # the bot exists: its rules to send it once
+    assert "Docs, 家务 Home" in rules and "[waiting for workers]" in rules and "--offer" not in rules
 
 
 def test_orca_without_a_command_bot_prints_the_card_to_paste(tmp_path, installed):
     res = setup_agent("orca", tmp_path, bots=BOTS[:1])
-    assert any("orca bot create --offer" in ln for ln in res.lines)
+    card = next(ln for ln in res.lines if "orca bot create --offer" in ln)
+    assert "orca orchestration worker-start" in card and "--agent <agent>" in card and "[waiting for workers]" in card
     assert "orca_hub" not in (tmp_path / "config.toml").read_text(encoding="utf-8")
     bad = setup_agent("orca", tmp_path, hub="Nope", bots=BOTS)
     assert not bad.ok

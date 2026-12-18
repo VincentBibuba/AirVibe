@@ -35,6 +35,16 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 POLL_S = 2.0  # how often a running turn's latest text is fetched for the overlay
 WAIT_S = 20  # one ``agent wait`` call; repeated until the turn ends
 NEEDS_YOU = ("blocked", "waiting")  # Orca: the agent stopped for a person (a question or a permission)
+LATER_POLL_S = 10.0  # how often a chat that waits for its workers is read (Orca wakes it, not AirVibe)
+LATER_MAX_S = 4 * 3600.0  # without a new reply for this long AirVibe stops looking
+# the command bot ends a reply with this line while its workers run (agent_setup.HUB_CARD): more is coming
+_WORKERS = re.compile(r"^[ \t>*`]*\[waiting for workers\][ \t*`.。]*$", re.IGNORECASE | re.MULTILINE)
+
+
+def split_waiting(text: str) -> tuple[str, bool]:
+    """(the reply without its "[waiting for workers]" line, whether it had one)."""
+    out = _WORKERS.sub("", text or "")
+    return (out.strip(), True) if out != (text or "") else (text or "", False)
 
 
 class OrcaError(RuntimeError):
@@ -188,10 +198,11 @@ class OrcaAgent:
     """One numbered vibe session backed by an Orca chat; quacks like :class:`airvibe.vibe.VibeAgent`."""
 
     def __init__(self, cli: OrcaCli, emit: Callable[[dict], None], workspace: str = "",
-                 target: OrcaTarget | None = None, shot_dir: Path | None = None) -> None:
+                 target: OrcaTarget | None = None, shot_dir: Path | None = None, agent: str = "claude") -> None:
         self.cli = cli
         self.emit = emit
         self.workspace = workspace  # where a new chat opens
+        self.agent = agent  # and on which coding agent
         self.target = target or OrcaTarget("chat", "")
         self.shot_dir = shot_dir
         self.worktree = ""  # Orca manages worktrees itself
@@ -217,6 +228,7 @@ class OrcaAgent:
         content = f"{self.note}\n\n{text}".strip() if self.note else text
         self.note = ""
         content += self._attach(images or [])
+        self._stop_following()  # this turn's reply says whether workers still run
         started = time.monotonic()
         # the orca CLI blocks, so it runs in a thread; events are emitted here on the event loop, never from
         # that thread (the server broadcasts them to the overlay with asyncio, which needs the loop)
@@ -239,7 +251,7 @@ class OrcaAgent:
         sid = self.session_id or self.resume_id
         if not sid and self.target.kind == "bot":
             sid = self.cli.bot_chat(self.target.name)
-        return sid or self.cli.launch(self.workspace)
+        return sid or self.cli.launch(self.workspace, self.agent)
 
     def _deliver(self, sid: str, content: str, now: bool = False) -> str:
         if self.target.kind == "terminal":
@@ -277,8 +289,8 @@ class OrcaAgent:
                 _, text = await asyncio.to_thread(self.cli.reply, self.session_id)
                 if text and text != shown:
                     shown = text
-                    self.turn_text = text
-                    self.emit({"type": "vibe_text", "text": text})
+                    self.turn_text = split_waiting(text)[0]
+                    self.emit({"type": "vibe_text", "text": self.turn_text})
                 row = next((a for a in await asyncio.to_thread(self.cli.agents)
                             if a.get("orcaSessionId") == self.session_id), {})
                 if row.get("state") in NEEDS_YOU and moved_on:
@@ -294,20 +306,61 @@ class OrcaAgent:
             self.emit({"type": "vibe_state", "state": "idle"})
             return
         self.busy = False
-        self.last_result = text or shown
+        last = text or shown
+        self.last_result, waiting = split_waiting(last)
+        self._finish(outcome == "success", started, needs_you)
+        if waiting and not needs_you and outcome == "success":
+            self._follow = asyncio.ensure_future(self._until_summed_up(last, started))
+
+    async def _until_summed_up(self, last: str, started: float) -> None:
+        """The chat started Orca workers and ended its turn: Orca wakes it when they report, without a message of
+        AirVibe's. Its later replies are shown like the first one, up to the one that waits for no worker."""
+        news, failures, stopped = time.monotonic(), 0, False
+        while time.monotonic() - news < LATER_MAX_S:
+            await asyncio.sleep(LATER_POLL_S)
+            try:
+                state, text = await asyncio.to_thread(self.cli.reply, self.session_id)
+            except OrcaError as exc:
+                failures += 1
+                if failures >= 5:  # Orca closed, or the chat is gone
+                    self.emit({"type": "vibe_error", "error": f"Orca: {exc}"})
+                    return
+                continue
+            failures = 0
+            if state in NEEDS_YOU:
+                if not stopped:  # said once per stop; the user may answer in Orca, so AirVibe keeps looking
+                    stopped, last = True, text
+                    self.last_result = split_waiting(text)[0]
+                    self._finish(True, started, needs_you=True)
+                continue
+            stopped = False
+            if state == "working" or not text or text == last:
+                continue
+            last, news = text, time.monotonic()
+            self.last_result, waiting = split_waiting(text)
+            self.turn_text = self.last_result
+            self.emit({"type": "vibe_text", "text": self.last_result})
+            self._finish(True, started)
+            if not waiting:
+                return
+
+    def _finish(self, ok: bool, started: float, needs_you: bool = False) -> None:
         if needs_you:  # the user answers in Orca (or by voice: the next command goes to this chat)
             self.last_result = (self.last_result + "\n\n" if self.last_result else "") + "（在 Orca 里等你回答）"
-        self.emit({"type": "vibe_done", "result": self.last_result[:4000], "ok": outcome == "success",
+        self.emit({"type": "vibe_done", "result": self.last_result[:4000], "ok": ok,
                    "ms": int((time.monotonic() - started) * 1000), "cost_usd": None, "orca": True,
                    **({"needs_you": True} if needs_you else {})})
         self.emit({"type": "vibe_state", "state": "idle"})
 
     async def close(self) -> None:
         """AirVibe lets go of the chat; it stays open in Orca with its history."""
+        self._stop_following()
+        self.busy = False
+
+    def _stop_following(self) -> None:
         if self._follow and not self._follow.done():
             self._follow.cancel()
         self._follow = None
-        self.busy = False
 
 
 class OrcaTargets:

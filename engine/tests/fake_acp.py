@@ -6,7 +6,10 @@ the command only in rawInput); "push" asks permission with neither a title nor a
 sends session/cancel; "file" asks the client to read a file (AirVibe offers no
 file system, so that is refused); "slow" takes half a second. The reply is "Done: <command>" plus markers:
 [allowed] / [denied] for the permission, [prompt] when the worker prompt came along, [note] when AirVibe added
-a note, [images: n] for screenshots. "usage" sends a usage_update (with a USD cost when it says "paid").
+a note, [images: n] for screenshots. ``--modes``: the session has the modes of Codex (it starts in "agent").
+A command that starts with "broke" fails as out of quota (as Gemini CLI says it), "signedout" as signed out, "die" ends the process, "stuck"
+sends nothing more; "all-broke" anywhere fails too. "idonly" asks as DSH does, with the id of a tool call alone. As session 0 (its prompt carries a [status] line) "plan <text>" answers with <text> as it is, cut in two around a tool
+call at "//", and "touch" asks to edit a file; [mode: x] and [dsh: x] say what it runs in. "usage" sends a usage_update (with a USD cost when it says "paid"), "counted" a count of the turn's own in the answer.
 """
 
 import json
@@ -17,6 +20,9 @@ import time
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 AUTH = "--auth" in sys.argv
+MODES = {"modes": {"currentModeId": "agent", "availableModes": [
+    {"id": "read-only", "name": "Read-only"}, {"id": "agent", "name": "Auto review"}]}} if "--modes" in sys.argv else {}
+NO_LOAD = "--no-load" in sys.argv  # as DSH: session/resume instead of session/load
 _next = [1000]
 _seen = []  # notifications the client sent while a request waited for its answer
 _used = [9000]  # the context's tokens before the first command (the system prompt, tools)
@@ -51,11 +57,56 @@ def ask(method, params):
     sys.exit(0)
 
 
+def orchestrate(sid, text):
+    """One turn of session 0."""
+    command = text.rpartition("[status]")[2].partition("\n")[2].removeprefix("[do it yourself]\n")
+    marks = ["[first]"] if "You are session 0" in text else []
+    marks += [f"[mode: {MODES['modes']['currentModeId']}]"] if MODES else []
+    marks += [f"[dsh: {os.environ['DSH_PERMISSION_MODE']}]"] if "DSH_PERMISSION_MODE" in os.environ else []
+    if "touch" in command or command == "0号，允许":
+        ans = ask("session/request_permission", {
+            "sessionId": sid, "toolCall": {"toolCallId": "t7", "title": "Edit calc.py", "kind": "edit"},
+            "options": [{"optionId": "yes", "name": "Allow", "kind": "allow_once"},
+                        {"optionId": "no", "name": "Reject", "kind": "reject_once"}]})
+        outcome = (ans.get("result") or {}).get("outcome", {})
+        marks.append(f"[edit: {outcome.get('optionId', outcome.get('outcome'))}]")
+    if "mute" in command:  # as Antigravity: refused, it ends the turn without a word
+        return
+    first, _, second = command.removeprefix("plan ").partition("//")
+    chunk(sid, first if command.startswith("plan ") else "Told.")
+    if second:
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": "t8", "title": "Read README.md", "kind": "read"})
+        chunk(sid, second)
+    chunk(sid, "".join(" " + m for m in marks))
+
+
 def prompt(rid, p):
     _seen.clear()  # a cancel belongs to the turn it came in
     sid = p["sessionId"]
     blocks = p["prompt"]
     text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+    if text.startswith("[note] That was refused"):
+        chunk(sid, '<dispatch to="1">fix calc.py</dispatch>')
+        out({"id": rid, "result": {"stopReason": "end_turn"}})
+        return
+    said = text.rpartition("[status]")[2].partition("\n")[2] if "[status]" in text else text.split("\n\n")[-1]
+    first = said.split()[0].strip(":,")
+    if first == "broke" or "all-broke" in text:
+        out({"id": rid, "error": {"code": 429, "message": "You exceeded your current quota, please check your plan. "
+                                                          "More: https://example.com\n* limit: 5\nPlease retry in 52.1s."}})
+        return
+    if first == "signedout":
+        out({"id": rid, "error": {"code": -32000, "message": "Authentication required"}})
+        return
+    if first == "die":
+        chunk(sid, "half a rep")
+        sys.exit(3)
+    if first == "stuck":
+        time.sleep(60)
+    if "[status]" in text:
+        orchestrate(sid, text)
+        out({"id": rid, "result": {"stopReason": "end_turn"}})
+        return
     images = sum(1 for b in blocks if b.get("type") == "image")
     command = text.split("\n\n")[-1]
     marks = []
@@ -108,6 +159,12 @@ def prompt(rid, p):
                         {"optionId": "no", "name": "Reject", "kind": "reject_once"}]})
         chosen = (ans.get("result") or {}).get("outcome", {}).get("optionId")
         marks.append("[pushed]" if chosen == "yes" else "[not pushed]")
+    if "idonly" in text.lower():
+        update(sid, {"sessionUpdate": "tool_call", "toolCallId": "t9", "title": "edit", "kind": "other",
+                     "rawInput": {"file_path": "calc.py"}})
+        ans = ask("session/request_permission", {
+            "sessionId": sid, "toolCall": {"toolCallId": "t9"}, "options": [{"optionId": "yes", "kind": "allow_once"}]})
+        marks.append("[edited]" if (ans.get("result") or {}).get("outcome", {}).get("optionId") == "yes" else "[stopped]")
     if "where" in text.lower():  # the folder it was started in and the one the session was opened with
         marks += [f"[in {os.path.basename(os.getcwd())}]", f"[session in {os.path.basename(_cwd.get(sid, ''))}]"]
     if "env" in text.lower():  # what the client set for this process
@@ -130,7 +187,8 @@ def prompt(rid, p):
         _used[0] += 1500
         update(sid, {"sessionUpdate": "usage_update", "used": _used[0], "size": 1048576,
                      **({"cost": {"amount": 0.012 * _used[0] / 1500, "currency": "USD"}} if "paid" in text else {})})
-    out({"id": rid, "result": {"stopReason": "end_turn"}})
+    out({"id": rid, "result": {"stopReason": "end_turn", **(
+        {"usage": {"inputTokens": 900, "outputTokens": 100, "totalTokens": 16000}} if "counted" in text else {})}})
 
 
 for line in sys.stdin:
@@ -140,19 +198,23 @@ for line in sys.stdin:
         out({"id": rid, "error": {"code": -32603, "message": "Internal error"}})  # as gemini-cli 0.72 does
     elif method == "initialize":
         out({"id": rid, "result": {"protocolVersion": 1, "authMethods": [{"id": "login", "name": "Log in"}],
-                                   "agentCapabilities": {"loadSession": True, "promptCapabilities": {"image": True}}}})
+                                   "agentCapabilities": {"promptCapabilities": {"image": True}, **(
+                                       {"sessionCapabilities": {"resume": {}}} if NO_LOAD else {"loadSession": True})}}})
     elif method == "session/new":
         if AUTH:
             out({"id": rid, "error": {"code": -32000, "message": "Authentication required"}})
         else:
             sessions += 1
             _cwd[f"fake-acp-{sessions:04d}"] = p.get("cwd", "")
-            out({"id": rid, "result": {"sessionId": f"fake-acp-{sessions:04d}"}})
-    elif method == "session/load":
+            out({"id": rid, "result": {"sessionId": f"fake-acp-{sessions:04d}", **MODES}})
+    elif method == "session/set_mode" and MODES:
+        MODES["modes"]["currentModeId"] = p["modeId"]
+        out({"id": rid, "result": {}})
+    elif method == ("session/resume" if NO_LOAD else "session/load"):
         if str(p.get("sessionId", "")).startswith("fake-acp"):
             _cwd[p["sessionId"]] = p.get("cwd", "")
             chunk(p["sessionId"], "an old reply, replayed")  # history replay: the client must not show it
-            out({"id": rid, "result": {}})
+            out({"id": rid, "result": MODES})
         else:
             out({"id": rid, "error": {"code": -32002, "message": "no such session"}})
     elif method == "session/prompt":

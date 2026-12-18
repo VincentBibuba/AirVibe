@@ -2,14 +2,16 @@
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
-Talk to your coding agents. AirVibe is a local voice layer for Claude Code and Codex, on
-Windows and macOS:
+Talk to your coding agents. AirVibe is a local voice layer for Claude Code, Codex, Antigravity and
+DSH (DeepSeek Harness), on Windows and macOS:
 
 - **Dictation into any window.** Hold the dictation key, talk, let go: the words are typed where the cursor is (an
   editor, a terminal, an agent's prompt). A fast model cleans them up first (fillers out, "three, no, four"
   becomes "four"), or switch "Verbatim" on to type exactly what was heard.
 - **Voice commands to agents.** Hold the talk key and say "run the tests" / "2号，修一下登录页" /
   "新しいセッション、READMEを直して". AirVibe runs the agent sessions, shows what each is doing on a small overlay, and reads back the result if you like.
+- **One request, several sessions.** A command without a number is split over several sessions that work at the same
+  time, and you get one summary.
 - **Conversation mode.** Replies are read aloud in a spoken form, then AirVibe listens for your answer.
 - **Chinese, Japanese, English, and all three in one sentence.** Speech recognition runs on your own computer;
   the installer picks the model from your GPU and what you speak. It learns the words you correct.

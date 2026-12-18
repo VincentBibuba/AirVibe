@@ -34,12 +34,37 @@ worktree，改动由你在控制台里合并。同时干活的数量在设置窗
 内存算（实测：没有 MCP 服务器 0.3 GB，挂了好几个 0.75 GB），并留出 4 GB：16 GB 的电脑空闲 8 GB 时约 5 个，32 GB 的电脑空闲 20 GB 时约 20 个。
 闲置 10 分钟的会话会把内存还回来，你下一次发指令时接着原来的对话继续。
 worktree 对 Claude Code、Codex、Gemini CLI 等 AirVibe 自己启动的代理都有效；仓库里还没有提交时，以及用 T3 Code 或 Orca 时（文件夹由它们
-自己决定），没有单独的 worktree。0 号只有 Claude Code 有：用别的代理时由你自己分活（「2号，…」）。
+自己决定），没有单独的 worktree。
+
+## 其他 agent 上的 0 号
+
+用 Codex、Antigravity、Gemini CLI、DSH，或 AirVibe 通过 ACP 启动的其他 agent 时，0 号照样工作，它自己也跑在那个 agent 上：把不带编号的
+指令拆开，同时分给几个会话，再把结果告诉你。「1号，…」不经过它，关掉的开关也是同一个。T3 Code 没有 0 号：由你自己分活（「2号，…」）。
+
+- **它只做计划。** 做计划时，0 号用 agent 的只读模式（Codex、Gemini CLI、DSH），或者它请求的权限一律拒绝（Antigravity）。两样都没有的
+  其他 agent，只能在提示里要求它别改文件。想让它自己动手，就说「0号，…」。
+- **需要你的会话**（权限，或者该由你做的决定）会等你回答；活真正干完了，结果才交给 0 号。
+- **干不下去的 agent**（额度用完、没登录、崩溃、15 分钟没动静）会带着原因结束这个任务。在你再对 0 号说话之前，它不会把这个任务重新派出去。
+- **权限询问。** Antigravity 每次改文件、跑命令都要先问。默认的 `vibe.acp_permissions = "ask"` 下，它的每个会话都会停下来等你；
+  想并行干活就设成 `"allow"`（见[下文](#acp-agent-的权限询问)）。
+
+代价是更费。2026-12-17 实测：一条要求里有三件很小的事（一个函数、另一个函数、README 里几行字），由 0 号拆开，对比整条交给一个会话。
+token 是 agent 自己报的数，大部分是缓存的输入：
+
+| Agent | 拆给三个会话 | 其中 0 号 | 一个会话 |
+|---|---|---|---|
+| Codex，免费 ChatGPT 账号 | 76 秒，360,000 token | 79,000 | 46 秒，93,000 token |
+| Antigravity，免费 Google 账号 | 85 秒，372,000 token | 72,000 | 69 秒，94,000 token |
+| DSH（不报 token 数） | 41 秒 | | 13 秒 |
+| Gemini CLI，免费 API key | 拆开了，随后被每分钟 5 次的限制拦下 | | 没测 |
+
+这么小的活，交给一个会话（「1号，…」）又快又省。每一部分都要 agent 干上几分钟时，拆开才划算。免费的 Gemini key 次数太少，带不动几个
+会话：把 **同时干活的会话数** 设成 1，或者用付费 key。
 
 ## Codex CLI
 
 `npm i -g @openai/codex @agentclientprotocol/codex-acp`，然后 `codex login`（免费 ChatGPT 账号也能用，额度较低）。每个会话都通过适配器
-跑在 Codex 上。
+跑在 Codex 上，0 号也一样。
 
 ## Gemini CLI 和 Antigravity
 
@@ -51,6 +76,11 @@ Google 账号即可，每周有额度。
 
 [Orca](https://github.com/stablyai/orca) 在自己的窗口里跑很多 agent。用 `--agent orca` 时 AirVibe 只做语音：不点名的话交给一个负责
 分派的指挥 bot；「Docs，…」交给名叫 Docs 的 bot；「现在都在干嘛」告诉你谁在干活、谁在等你。请关掉 Orca 自带的语音听写，免得按键冲突。
+
+指挥 bot 也能像 0 号那样拆活：`airvibe setup --agent orca` 会打印给它的规则，可以用来新建 bot，也可以发一次给你已有的 bot。之后它给每个
+互不相关的部分开一个 Orca 工人，各用自己的 worktree，跑在你点名的 agent 上（「…，用 Codex」），没点名就用 bot 自己的 agent，最后汇总；
+它的每次回复 AirVibe 都会显示。2026-12-17 真机跑过，用的是带着这些规则的 Orca 聊天，不是 bot：一句话里给 Codex、Antigravity、DSH
+各一件事，158 秒后三件都做完并汇总。在 Orca 里新开会话用哪个 agent，由 `vibe.orca_agent` 决定（默认 `claude`）。
 
 ## T3 Code
 
@@ -94,7 +124,7 @@ GitHub Copilot CLI、Cursor 和其他 IDE 里的 agent，AirVibe 暂时还不能
 
 | 说 | 交给 |
 |---|---|
-| 「跑一下测试」（不带编号） | 你的会话（Claude Code：由 0 号分派）或 Orca 的指挥 bot |
+| 「跑一下测试」（不带编号） | 0 号，由它分派（T3 Code：你上一次用的会话），或 Orca 的指挥 bot |
 | 「2号，…」 | 那个会话（0 到 9 号随时可以叫，10 到 100 号要已经开着） |
 | 「新开一个会话，…」 | 一个新会话 |
 | 「Codex，…」/「Gemini，…」 | 那个 agent 的会话（已安装时） |

@@ -109,12 +109,13 @@ do (a sign-in runs in their own terminal). Changing `vibe.agent` alone (`airvibe
 also works for agents that are already set up. Any other ACP agent: add its command line under
 `[vibe.acp_agents]` in config.toml, then `airvibe config set vibe.agent <its name>`.
 
-### Fewer tokens with Claude Code: session 0
+### Fewer tokens: session 0
 
-With the Claude Code backend a command that names no session goes to session 0 first (`vibe.orchestrator`,
+With Claude Code and every agent started over ACP (Codex, Antigravity, Gemini CLI, DSH) a command that names no session goes to session 0 first (`vibe.orchestrator`,
 on by default); it hands the work to other sessions and reports back, so one command is three turns. Session 0
 was about half of each command's tokens when measured (two turns of 27,000 to 29,000 tokens around a worker
-turn of about 56,000; the [agents page](../en/agents.md#claude-code) has the numbers). When the user wants to
+turn of about 56,000; the [agents page](../en/agents.md#session-0-on-the-other-agents) has the numbers of the other
+agents, where three very small tasks took four times the tokens of one session). When the user wants to
 spend less:
 
 ```sh
@@ -122,8 +123,11 @@ airvibe config set vibe.orchestrator false   # applies at once; a command withou
 ```
 
 Or leave it on and tell the user to name the session ("1号，…", "1番、…", "task one, …"), which skips session 0
-for that command. Sessions on Codex, Gemini, Antigravity or T3 Code have no session 0; with Orca its command
-bot does that job.
+for that command. T3 Code has no session 0; with Orca its command bot does that job (`airvibe setup --agent orca`
+prints the rules that make it split work).
+
+Several sessions of Antigravity or Gemini CLI stop at each permission they ask for. When the user wants them to work
+without that, and has the project under git: `airvibe config set vibe.acp_permissions allow`.
 
 ### How many sessions work at once
 

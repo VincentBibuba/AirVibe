@@ -132,6 +132,7 @@ def _schema() -> list[dict]:
         # who runs the sessions; the hub is built once, when the engine starts
         _i("advanced", "vibe.driver", "choice", choices=list(DRIVERS), **r),
         _i("advanced", "vibe.orca_hub", "text", **r),
+        _i("advanced", "vibe.orca_agent", "text", **r),
         _i("advanced", "vibe.orca_cli", "text", **r),
         _i("advanced", "vibe.orca_poll_s", "number", **r),
         _i("advanced", "vibe.agent", "text"),

@@ -109,9 +109,10 @@ AirVibe 出声的地方：播报、提示音、对话模式
 |---|---|
 | **会话由谁运行** | airvibe＝AirVibe 自己开 Claude Code 会话；orca＝会话是 Orca 的聊天和 bot，AirVibe 只做语音层。可选: AirVibe 自己 / Orca。重启后生效。 |
 | **Orca 的 Hub bot** | 用 Orca 时，没指明给谁的指令交给这个 bot。重启后生效。 |
+| **Orca 新聊天用的 agent** | 用 Orca 时：claude、codex、antigravity、dsh，或 Orca 认识的其他 agent id。重启后生效。 |
 | **orca.exe 的路径** | 留空＝自动找。重启后生效。 |
 | **多久查一次谁在等你** | 用 Orca 时每隔这么多秒看有没有聊天在等你回答（0＝不查）。重启后生效。 |
-| **新会话用哪个 agent** | 留空＝Claude Code；填 codex、gemini 等 ACP agent 的名字，新会话就都用它。 |
+| **新会话用哪个 agent** | 留空＝Claude Code；填 codex、gemini 等 ACP agent 的名字，新会话就都用它，0 号也是。 |
 | **其他 Agent（ACP）** | 一行一个：名字 = 通过 ACP 启动它的命令，例如 dsh = dsh --profile acp。名字就是在上面「Agent」里填的、在指令里说的名字。重启后生效。 |
 | **额度快用完时换用的 agent** | 套餐用量到提醒线后，把任务交给这个 ACP agent；留空＝不换。 |
 | **ACP agent 请求权限时** | 先拒绝并问你，或直接允许一次。可选: 先问我 / 允许一次。 |
