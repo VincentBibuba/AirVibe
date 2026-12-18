@@ -69,7 +69,9 @@ The ones people change most:
 | Clicks to pass through the overlay while you work in a program | Basics › Programs that switch click-through on |
 | The agent to ask before every step | Vibe › Permission mode › manual |
 | Another speech engine | Models and speech › Speech engine (the recommended one is marked; restart AirVibe) |
-| A slower or faster voice | Voice and sounds › Speaking speed |
+| A slower or faster voice | Sound › Speaking speed |
+| Everything louder or quieter, or silent | Sound › Master volume, Mute all |
+| Only the announcements, replies or the ask sound quieter | Sound › the volume of that kind (**Play** lets you hear it) |
 
 ## Common problems
 

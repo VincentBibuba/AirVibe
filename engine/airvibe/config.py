@@ -43,6 +43,10 @@ Example ``config.toml``::
     announce = false                 # "播报": read out digests and what chats wait on (overlay button, "播报开")
     ask_sound = ""                   # 播报 off: sound when a chat starts waiting (.wav/.mp3; "" = built-in)
     ask_volume = 0.6                 #   its volume, 0-1 (0 = no sound)
+    master_volume = 1.0              # multiplies every volume (0-1): announce_volume, talk_volume, ask_volume
+    mute_all = false                 #   no sound at all; the volumes keep their values
+    announce_volume = 1.0            #   播报 and AirVibe's other own lines, 0-1
+    talk_volume = 1.0                #   the replies read aloud in conversation mode, 0-1
     talk = false                     # conversation mode at start: replies read aloud, then AirVibe listens
     talk_tts = "edge"                #   voice: edge (neural, online; Windows offline) | auto (Windows first) | windows
     talk_rate = 1.5                  #   speed of every voice, conversation mode and 播报 (1 = normal)

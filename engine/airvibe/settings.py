@@ -37,7 +37,8 @@ def _i(group: str, key: str, type_: str = "bool", builds: str = "both", /, **mor
 def _schema() -> list[dict]:
     """Every switch and value the settings window shows, in the order it shows them. ``group`` is the window's
     section (app/src/settings/settings.js lists them in order); ``restart`` marks what the engine reads only when it
-    starts. The app's own switches (mode, mic always on, privacy...) are here too, with
+    starts; ``sub`` is a block of the section with its own title; ``sound`` gives the row a 试听 button for that kind of
+    sound (POST /vibe/sound/test). The app's own switches (mode, mic always on, privacy...) are here too, with
     ``app``: states of the running app, not saved values; every row of the window comes from this list."""
     from .languages import (
         CODES,
@@ -100,25 +101,31 @@ def _schema() -> list[dict]:
         _i("dictate", "vibe.dictate_learn", **r),
         _i("dictate", "vibe.dictate_send", "choice", choices=["off", "said", "always"], **r),
         _i("dictate", "vibe.dictate_context", **r),
+        # sound, in blocks (``sub``): how loud, what is read, the ask sound, conversation mode, the voice, when not.
+        # The volumes (airvibe.talk.Volumes) and the switch apply at once, also to what is playing; each has a 试听
+        _i("voice", "vibe.master_volume", "level", sub="volume", sound="all"),
+        _i("voice", "vibe.mute_all", sub="volume"),
+        _i("voice", "vibe.announce_volume", "level", sub="volume", sound="announce"),
+        _i("voice", "vibe.talk_volume", "level", sub="volume", sound="reply"),
+        _i("voice", "vibe.ask_volume", "level", sub="volume", sound="ask"),
         # "播报": AirVibe reads out digests and what chats wait on; also the overlay button; applies at once
-        _i("voice", "vibe.announce"),
+        _i("voice", "vibe.announce", sub="announce"),
         # with "播报" off, a short sound when something starts waiting on the user (airvibe.chime); applies at once
-        _i("voice", "vibe.ask_sound", "text"),
-        _i("voice", "vibe.ask_volume", "number"),
+        _i("voice", "vibe.ask_sound", "text", sub="ask", sound="ask"),
+        # conversation mode (airvibe.talk): read at start; vibe.talk is only the state AirVibe starts in
+        _i("voice", "app.talk", sub="talk", **a),  # conversation mode now (POST /vibe/talk)
+        _i("voice", "vibe.talk", sub="talk", **r),
+        _i("voice", "vibe.talk_listen_s", "number", sub="talk", **r),
+        _i("voice", "vibe.talk_barge_voice", sub="talk", **r),
+        _i("voice", "vibe.talk_max_chars", "int", sub="talk", **r),
+        _i("voice", "vibe.talk_tts", "choice", choices=["edge", "auto", "windows"], sub="tts", **r),
+        _i("voice", "vibe.talk_rate", "number", sub="tts", **r),
         # quiet hours (airvibe.talk.QuietHours): no voice and no sound from start to end (local time; may cross
         # midnight); the override is the engine's state until the window ends (POST /quiet/override); applies at once
         _i("voice", "vibe.quiet_hours", sub="quiet"),
         _i("voice", "vibe.quiet_start", "time", sub="quiet"),
         _i("voice", "vibe.quiet_end", "time", sub="quiet"),
         _i("voice", "app.quiet_override", sub="quiet", **a),
-        # conversation mode (airvibe.talk): read at start; vibe.talk is only the state AirVibe starts in
-        _i("voice", "app.talk", **a),  # conversation mode now (POST /vibe/talk)
-        _i("voice", "vibe.talk", **r),
-        _i("voice", "vibe.talk_tts", "choice", choices=["edge", "auto", "windows"], **r),
-        _i("voice", "vibe.talk_rate", "number", **r),
-        _i("voice", "vibe.talk_barge_voice", **r),
-        _i("voice", "vibe.talk_max_chars", "int", **r),
-        _i("voice", "vibe.talk_listen_s", "number", **r),
         # a message to the phone when work ends while the user is away (airvibe.notify)
         _i("notify", "vibe.notify_cmd", "list", **r),
         _i("notify", "vibe.notify_away_s", "number", **r),
@@ -284,12 +291,12 @@ def values(cfg) -> dict:
             from .vibe import overlay_done_max
 
             out[item["key"]] = overlay_done_max(cfg.vibe)
-        elif item["key"] == "vibe.announce":
-            out[item["key"]] = bool(cfg.vibe.get("announce", False))
-        elif item["key"] == "vibe.ask_volume":
-            from .chime import DEFAULT_VOLUME, volume
+        elif item["key"] in ("vibe.announce", "vibe.mute_all"):
+            out[item["key"]] = bool(cfg.vibe.get(parts[1], False))
+        elif item["type"] == "level":  # a volume (airvibe.talk.Volumes)
+            from .talk import MASTER, VOLUMES, volume
 
-            out[item["key"]] = volume(cfg.vibe.get("ask_volume", DEFAULT_VOLUME))
+            out[item["key"]] = volume(cfg.vibe.get(parts[1]), dict([MASTER, *VOLUMES.values()])[parts[1]])
         elif parts[0] == "vibe" and parts[1].startswith("quiet_"):  # quiet hours (airvibe.talk.QuietHours)
             from .talk import QuietHours
 
@@ -332,6 +339,14 @@ def _coerce(item: dict, value):
         if t == "range" and not (math.isfinite(n) and item["min"] <= n <= item["max"]):
             raise ValueError(f"{item['key']}: {value!r} is not a number from {item['min']} to {item['max']}")
         return round(n)
+    if t == "level":  # a volume: 0 to 1 (the window shows percent)
+        try:
+            n = float(value)
+        except (TypeError, ValueError):
+            n = math.nan
+        if not 0 <= n <= 1:
+            raise ValueError(f"{item['key']}: {value!r} is not a number from 0 to 1 (0.6 = 60 %)")
+        return n
     if t == "auto_int":  # "auto", or a whole number from min to max
         text = str(value if value is not None else "").strip().lower() or "auto"
         if text != "auto" and not (text.isdecimal() and item["min"] <= int(text) <= item["max"]):

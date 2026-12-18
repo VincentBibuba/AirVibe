@@ -55,26 +55,30 @@ Hold a key and talk: the text is typed at the cursor
 | `vibe.dictate_send` | choice | `off` | `off`, `said`, `always` | yes | Press Enter after dictating | For input fields that send on Enter |
 | `vibe.dictate_context` | bool | `true` | true / false | yes | Use the text around the cursor | The clean-up sees the app, the window title and the text near the cursor |
 
-## voice: Voice and sounds
+## voice: Sound
 
-Where AirVibe makes sound: announcements, the ask sound, conversation mode
+Where AirVibe makes sound: how loud, what is read, and when it stays quiet
 
 | Key | Type | Default | Values | Restart | Window label | What it changes |
 |---|---|---|---|---|---|---|
+| `vibe.master_volume` | level | `1.0` | 0 to 1 (0.6 = 60 %) |  | Master volume | Scales all the volumes below; Play goes through each one that can be heard |
+| `vibe.mute_all` | bool | `false` | true / false |  | Mute all | No sound at all; the sliders stay where they are |
+| `vibe.announce_volume` | level | `1.0` | 0 to 1 (0.6 = 60 %) |  | Announcement volume | Finished work, questions waiting for you, answers to your commands |
+| `vibe.talk_volume` | level | `1.0` | 0 to 1 (0.6 = 60 %) |  | Conversation reply volume | Replies read aloud in conversation mode; at 0% they are not read and AirVibe does not listen afterwards |
+| `vibe.ask_volume` | level | `0.6` | 0 to 1 (0.6 = 60 %) |  | Ask sound volume | The one sound when something starts waiting for you |
 | `vibe.announce` | bool | `false` | true / false |  | Voice announcements | Finished work and questions waiting for you are read out, one at a time (also the overlay's button, the tray, or "announcements on / off") |
 | `vibe.ask_sound` | text | `""` | text |  | Ask sound file | With announcements off, one sound when a chat or bot starts waiting; path to a .wav / .mp3, empty = built-in |
-| `vibe.ask_volume` | number | `0.6` | number |  | Ask sound volume | 0–1, 0 = none |
+| `app.talk` | bool | (app state) | true / false |  | Conversation mode | Replies are read aloud, then AirVibe listens for your answer (also the overlay's Talk button; not saved) (A state of the running app: switch it in the app, not with `airvibe config`.) |
+| `vibe.talk` | bool | `false` | true / false | yes | Conversation mode on at start | AirVibe starts with conversation mode on |
+| `vibe.talk_listen_s` | number | `8.0` | number | yes | Seconds to wait for you | After reading, how long conversation mode listens (0 = not at all) |
+| `vibe.talk_barge_voice` | bool | `false` | true / false | yes | Speaking stops the voice | Use a headset: on speakers it hears itself |
+| `vibe.talk_max_chars` | int | `300` | whole number ≥ 0 | yes | Read at most this many characters | The rest of a long reply is on screen |
+| `vibe.talk_tts` | choice | `edge` | `edge`, `auto`, `windows` | yes | Voice | For conversation mode and announcements. The neural voices come from edge-tts; when offline, this PC's voices read |
+| `vibe.talk_rate` | number | `1.5` | number | yes | Speaking speed | 1 = normal, 1.5 = 1.5x (0.5–3) |
 | `vibe.quiet_hours` | bool | `false` | true / false |  | Quiet hours | Every day, by this computer's clock |
 | `vibe.quiet_start` | time | `00:00` | a time of day, HH:MM |  | Start | Later than the end crosses midnight (23:00 to 07:00) |
 | `vibe.quiet_end` | time | `09:00` | a time of day, HH:MM |  | End | Sound comes back at this time |
 | `app.quiet_override` | bool | (app state) | true / false |  | Sound on for now | Only inside quiet hours: sound as usual until this window ends, then quiet again by itself (also in the tray; not saved) (A state of the running app: switch it in the app, not with `airvibe config`.) |
-| `app.talk` | bool | (app state) | true / false |  | Conversation mode | Replies are read aloud, then AirVibe listens for your answer (also the overlay's Talk button; not saved) (A state of the running app: switch it in the app, not with `airvibe config`.) |
-| `vibe.talk` | bool | `false` | true / false | yes | Conversation mode on at start | AirVibe starts with conversation mode on |
-| `vibe.talk_tts` | choice | `edge` | `edge`, `auto`, `windows` | yes | Voice | For conversation mode and announcements |
-| `vibe.talk_rate` | number | `1.5` | number | yes | Speaking speed | 1 = normal, 1.5 = 1.5x (0.5–3) |
-| `vibe.talk_barge_voice` | bool | `false` | true / false | yes | Speaking stops the voice | Use a headset: on speakers it hears itself |
-| `vibe.talk_max_chars` | int | `300` | whole number ≥ 0 | yes | Read at most this many characters | The rest of a long reply is on screen |
-| `vibe.talk_listen_s` | number | `8.0` | number | yes | Seconds to wait for you | After reading, how long conversation mode listens (0 = not at all) |
 
 ## notify: Notifications
 

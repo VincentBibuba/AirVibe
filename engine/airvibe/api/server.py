@@ -280,27 +280,33 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
             raise HTTPException(409, "not in quiet hours now")
         return quiet_hours.snapshot()
 
-    @app.post("/vibe/ask_sound/test")
-    async def ask_sound_test(request: Request):
-        """The settings window's 试听: {"path": ..., "volume": ...} (both optional: the saved values) is played once
-        on AirVibe's voice queue, after a line being read. 400 when the file cannot be used, 409 when it may not play now."""
+    @app.post("/vibe/sound/test")
+    async def sound_test(request: Request):
+        """The settings window's 试听: {"kind": "announce" | "reply" | "ask" | "all"} plays that kind of sound once at the
+        volumes set now, on AirVibe's voice queue after a line being read (``waits``); "all": each of them in turn.
+        ``silent`` says why nothing is heard: "mute", "master", "own" (that volume is 0) or "all" (each of them is). 400
+        when the ask sound's file cannot be used, 409 when nothing may play now."""
         check(request.headers.get("x-airvibe-token"))
         from ..chime import samples
+        from ..talk import VOLUMES
 
         body = await request.json()
-        body = body if isinstance(body, dict) else {}
-        path, vol = ask_sound_setting()
-        path = str(body["path"]) if isinstance(body.get("path"), str) else path
-        vol = body["volume"] if isinstance(body.get("volume"), int | float) else vol
+        kind = body.get("kind") if isinstance(body, dict) else None
+        if kind != "all" and kind not in VOLUMES:
+            raise HTTPException(400, f"kind must be all, {', '.join(VOLUMES)}")
+        kinds = list(VOLUMES) if kind == "all" else [kind]
+        heard = [k for k in kinds if not volumes.silent(k)]
+        if not heard:
+            why = volumes.silent(kinds[0])
+            return {"ok": True, "silent": "all" if kind == "all" and why == "own" else why, "waits": False}
         try:
-            x = await asyncio.to_thread(samples, path, vol, TALK_RATE)
+            ask = await asyncio.to_thread(samples, ask_sound_setting(), TALK_RATE) if "ask" in heard else None
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
-        if x is None:
-            raise HTTPException(400, "volume is 0: no sound")
-        if not talk.play_sound(x):
+        waits = talk.active
+        if not all(talk.preview(k, ask if k == "ask" else None) for k in heard):
             raise HTTPException(409, "no sound now")
-        return {"ok": True, "seconds": round(x.size / TALK_RATE, 2)}
+        return {"ok": True, "silent": "", "waits": waits}
 
     async def watch_stt_load() -> None:
         """The overlay says the speech model is loading until it is ready (on a CPU the first load takes up to a
@@ -432,20 +438,22 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
         session_log.note(ev)
         broadcast(ev)
 
-    from ..chime import DEFAULT_VOLUME, AskSound
+    from ..chime import AskSound
     from ..talk import RATE as TALK_RATE
-    from ..talk import QuietHours, Talk, TalkSettings
+    from ..talk import QuietHours, Talk, TalkSettings, Volumes
 
-    def ask_sound_setting() -> tuple[str, object]:
-        """[vibe] ask_sound and ask_volume as they are now (the settings window changes them at once)."""
-        return str(cfg.vibe.get("ask_sound") or ""), cfg.vibe.get("ask_volume", DEFAULT_VOLUME)
+    def ask_sound_setting() -> str:
+        """[vibe] ask_sound as it is now (the settings window changes it at once)."""
+        return str(cfg.vibe.get("ask_sound") or "")
 
     # conversation mode (airvibe.talk): replies read aloud, then listening
     # it is also AirVibe's one voice: the "播报" lines queue on it, never two at once; silent in quiet hours
     quiet_hours = QuietHours(lambda: cfg.vibe)
+    volumes = Volumes(lambda: cfg.vibe)  # the master volume, "mute all" and one volume per kind of sound
     talk = Talk(TalkSettings.from_config(cfg.vibe), broadcast, lang=cfg.ui_lang,
                 in_call=lambda: state["session"] is not None,
-                announce=announce_on(), chime=AskSound(ask_sound_setting, TALK_RATE), quiet=quiet_hours.active)
+                announce=announce_on(), chime=AskSound(ask_sound_setting, TALK_RATE), quiet=quiet_hours.active,
+                volume=volumes)
     vstate["hub"] = VibeHub(vstate["settings"], hub_emit, lang=cfg.ui_lang, notify=notifier if notifier.enabled else None,
                             typer=type_text, undo_dir=cfg.data_dir / "undo", state_path=cfg.data_dir / "vibe_state.json",
                             talk=talk)

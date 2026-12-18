@@ -57,26 +57,69 @@ Hold a key and talk: the text is typed at the cursor
 | **Press Enter after dictating** | For input fields that send on Enter. Choices: Never / When you end with "send it" / Always. Takes effect after a restart. |
 | **Use the text around the cursor** | The clean-up sees the app, the window title and the text near the cursor. Takes effect after a restart. |
 
-## Voice and sounds
+## Sound
 
-Where AirVibe makes sound: announcements, the ask sound, conversation mode
+Where AirVibe makes sound: how loud, what is read, and when it stays quiet
+
+### Volume
+
+Changes apply at once, also to what is playing; 0% = silent
+
+| Setting | What it does |
+|---|---|
+| **Master volume** | Scales all the volumes below; Play goes through each one that can be heard. From 0 to 100 %. |
+| **Mute all** | No sound at all; the sliders stay where they are. |
+| **Announcement volume** | Finished work, questions waiting for you, answers to your commands. From 0 to 100 %. |
+| **Conversation reply volume** | Replies read aloud in conversation mode; at 0% they are not read and AirVibe does not listen afterwards. From 0 to 100 %. |
+| **Ask sound volume** | The one sound when something starts waiting for you. From 0 to 100 %. |
+
+### Announcements
+
+What AirVibe says on its own: finished work and questions waiting for you
 
 | Setting | What it does |
 |---|---|
 | **Voice announcements** | Finished work and questions waiting for you are read out, one at a time (also the overlay's button, the tray, or "announcements on / off"). |
+
+### Ask sound
+
+One sound when something starts waiting for you while announcements are off
+
+| Setting | What it does |
+|---|---|
 | **Ask sound file** | With announcements off, one sound when a chat or bot starts waiting; path to a .wav / .mp3, empty = built-in. |
-| **Ask sound volume** | 0–1, 0 = none. |
+
+### Conversation mode
+
+Replies are read aloud, then AirVibe listens for your answer
+
+| Setting | What it does |
+|---|---|
+| **Conversation mode** | Replies are read aloud, then AirVibe listens for your answer (also the overlay's Talk button; not saved). A switch of the running app. |
+| **Conversation mode on at start** | AirVibe starts with conversation mode on. Takes effect after a restart. |
+| **Seconds to wait for you** | After reading, how long conversation mode listens (0 = not at all). Takes effect after a restart. |
+| **Speaking stops the voice** | Use a headset: on speakers it hears itself. Takes effect after a restart. |
+| **Read at most this many characters** | The rest of a long reply is on screen. Takes effect after a restart. |
+
+### Reading voice
+
+The voice and speed shared by announcements and conversation mode
+
+| Setting | What it does |
+|---|---|
+| **Voice** | For conversation mode and announcements. The neural voices come from edge-tts; when offline, this PC's voices read. Choices: Neural voices (online, recommended) / This PC's voices first (starts sooner) / Windows voices only (offline). Takes effect after a restart. |
+| **Speaking speed** | 1 = normal, 1.5 = 1.5x (0.5–3). Takes effect after a restart. |
+
+### Quiet hours
+
+No spoken lines and no sounds in this time; recognition, the overlay and replies work as usual, and nothing skipped is played later
+
+| Setting | What it does |
+|---|---|
 | **Quiet hours** | Every day, by this computer's clock. |
 | **Start** | Later than the end crosses midnight (23:00 to 07:00). |
 | **End** | Sound comes back at this time. |
 | **Sound on for now** | Only inside quiet hours: sound as usual until this window ends, then quiet again by itself (also in the tray; not saved). A switch of the running app. |
-| **Conversation mode** | Replies are read aloud, then AirVibe listens for your answer (also the overlay's Talk button; not saved). A switch of the running app. |
-| **Conversation mode on at start** | AirVibe starts with conversation mode on. Takes effect after a restart. |
-| **Voice** | For conversation mode and announcements. Choices: Neural voices from edge-tts (online; recommended), this PC's voices when offline / This PC's voices first (starts sooner) / Windows voices only (offline). Takes effect after a restart. |
-| **Speaking speed** | 1 = normal, 1.5 = 1.5x (0.5–3). Takes effect after a restart. |
-| **Speaking stops the voice** | Use a headset: on speakers it hears itself. Takes effect after a restart. |
-| **Read at most this many characters** | The rest of a long reply is on screen. Takes effect after a restart. |
-| **Seconds to wait for you** | After reading, how long conversation mode listens (0 = not at all). Takes effect after a restart. |
 
 ## Notifications
 

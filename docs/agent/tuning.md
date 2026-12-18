@@ -152,6 +152,20 @@ airvibe config set vibe.announce true      # read out digests and what waits on 
 working and it sends the text to be read to Microsoft. `windows` stays on the computer. A particular voice per
 language: `talk_voices` in config.toml (`zh = "Xiaoxiao"`). These need a restart.
 
+### Change the volume
+
+```sh
+airvibe config set vibe.master_volume 0.5     # 0 to 1 (0.5 = 50 %); multiplies the three below
+airvibe config set vibe.announce_volume 0.3   # announcements: finished work, questions, answers to commands
+airvibe config set vibe.talk_volume 0.8       # replies read aloud in conversation mode
+airvibe config set vibe.ask_volume 0.6        # the sound when something starts waiting for the user
+airvibe config set vibe.mute_all true         # no sound at all; the volumes keep their values
+```
+
+All of them apply at once, also to what is being read. A kind of sound at 0 is not read at all, and at
+`talk_volume` 0 conversation mode does not listen after a reply. "I hear nothing": check `vibe.mute_all`, the two volumes
+that apply, and quiet hours (`vibe.quiet_hours`), which win over every volume.
+
 ### Dictation: clean-up model, verbatim, send
 
 ```sh

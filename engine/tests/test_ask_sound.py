@@ -123,25 +123,14 @@ def test_a_file_is_read_as_mono_at_the_voice_rate(tmp_path):
             chime.load(bad, RATE)
 
 
-def test_volume_and_clipping(tmp_path):
-    assert chime.samples("", 0, RATE) is None  # volume 0 = no sound
-    assert abs(float(np.abs(chime.samples("", 0.5, RATE)).max()) - 0.25) < 0.01
-    assert chime.volume("loud") == chime.DEFAULT_VOLUME and chime.volume(3) == 1.0 and chime.volume(-1) == 0.0
-    sf.write(tmp_path / "hot.wav", np.full(4410, 0.9), 44100, subtype="FLOAT")
-    x = chime.samples(str(tmp_path / "hot.wav"), 1.0, RATE)
-    assert float(np.abs(x).max()) <= 1.0
-
-
 def test_the_configured_sound_follows_the_setting_and_falls_back(tmp_path):
-    setting = {"path": str(tmp_path / "missing.mp3"), "volume": 1.0}
-    sound = chime.AskSound(lambda: (setting["path"], setting["volume"]), RATE)
+    setting = {"path": str(tmp_path / "missing.mp3")}
+    sound = chime.AskSound(lambda: setting["path"], RATE)
     assert sound().size == chime.builtin(RATE).size  # a file that cannot be used: the built-in sound
     sf.write(tmp_path / "mine.wav", np.full(44100 // 2, 0.4), 44100)
     setting["path"] = str(tmp_path / "mine.wav")
     first = sound()
     assert abs(first.size - RATE // 2) < 50 and sound() is first  # decoded once
-    setting["volume"] = 0
-    assert sound() is None
 
 
 # ---- when it plays ---------------------------------------------------------------------------------------
@@ -321,29 +310,46 @@ class FakeEngine:
         return SttResult(text="", lang="en")
 
 
-def test_settings_and_the_try_button(tmp_path, monkeypatch):
+def test_settings_and_the_try_buttons(tmp_path, monkeypatch):
     played = []
-    monkeypatch.setattr(talkmod.Talk, "play_sound", lambda self, x: played.append(x.size) or True)
+    monkeypatch.setattr(talkmod.Talk, "preview", lambda self, kind, sound=None: played.append(
+        (kind, sound is not None)) or True)
     app = create_app(load_config(tmp_path), engine_factory=FakeEngine)
     with TestClient(app) as c:
         h = {"x-airvibe-token": (tmp_path / "api-token").read_text().strip()}
         s = c.get("/settings", headers=h).json()
         keys = {i["key"]: i for i in s["schema"]}
         assert keys["vibe.ask_sound"]["type"] == "text" and not keys["vibe.ask_sound"].get("restart")
-        assert s["values"]["vibe.ask_sound"] == "" and s["values"]["vibe.ask_volume"] == chime.DEFAULT_VOLUME
+        assert s["values"]["vibe.ask_sound"] == "" and s["values"]["vibe.ask_volume"] == 0.6
         talk = app.state.vibe["hub"].talk
         assert talk.chime().size == chime.builtin(RATE).size  # the built-in sound by default
-        assert c.post("/vibe/ask_sound/test", json={}).status_code == 401
-        r = c.post("/vibe/ask_sound/test", headers=h, json={})
-        assert r.status_code == 200 and r.json()["seconds"] > 0.3 and len(played) == 1
-        r = c.post("/vibe/ask_sound/test", headers=h, json={"path": str(tmp_path / "nope.mp3")})
-        assert r.status_code == 400 and "nope.mp3" in r.json()["detail"]
-        assert c.post("/vibe/ask_sound/test", headers=h, json={"volume": 0}).status_code == 400
+
+        def put(**values):
+            r = c.put("/settings", headers=h, json={"values": {f"vibe.{k}": v for k, v in values.items()}})
+            assert r.json()["restart"] == []  # applies at once
+
+        def hear(kind):
+            played.clear()
+            return c.post("/vibe/sound/test", headers=h, json={"kind": kind})
+
+        assert c.post("/vibe/sound/test", json={"kind": "ask"}).status_code == 401 and hear("song").status_code == 400
+        assert hear("ask").json() == {"ok": True, "silent": "", "waits": False} and played == [("ask", True)]
+        assert hear("all").status_code == 200 and played == [("announce", False), ("reply", False), ("ask", True)]
         sf.write(tmp_path / "mine.wav", np.full(4410, 0.4), 44100)
-        r = c.put("/settings", headers=h, json={"values": {"vibe.ask_sound": str(tmp_path / "mine.wav"), "vibe.ask_volume": 0.5}})
-        assert r.json()["restart"] == []
-        assert abs(talk.chime().size - RATE // 10) < 50  # applies at once
-        assert abs(float(np.median(talk.chime())) - 0.2) < 0.01  # at the new volume
+        put(ask_sound=str(tmp_path / "mine.wav"), ask_volume=0.5, talk_volume=0)
+        assert abs(talk.chime().size - RATE // 10) < 50 and talk.volume("ask") == 0.5
+        assert abs(float(np.median(talk.chime())) - 0.4) < 0.01  # the samples do not keep the volume
+        assert hear("reply").json()["silent"] == "own" and played == []  # silent: said, nothing queued
+        assert hear("all").json()["silent"] == "" and played == [("announce", False), ("ask", True)]
+        put(ask_volume=0, announce_volume=0)
+        assert hear("all").json()["silent"] == "all"
+        put(master_volume=0)
+        assert hear("ask").json()["silent"] == "master"
+        put(mute_all=True)
+        assert hear("all").json()["silent"] == "mute" and played == []
+        put(mute_all=False, master_volume=1, ask_volume=0.6, ask_sound=str(tmp_path / "nope.mp3"))
+        r = hear("ask")
+        assert r.status_code == 400 and "nope.mp3" in r.json()["detail"]
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")

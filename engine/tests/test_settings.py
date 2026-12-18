@@ -56,6 +56,8 @@ def _other(item, now, tmp_path):
         return next(c for c in item["choices"] if c != now)
     if t == "langs":
         return ["ko"] if now != ["ko"] else ["en"]
+    if t == "level":  # a volume, 0 to 1
+        return 0.25
     if t == "range":
         return item["min"] if now != item["min"] else item["max"]
     if t == "auto_int":
@@ -254,3 +256,25 @@ def test_pill_bounds_match_the_overlay_drag():
         assert (rows[f"overlay.{key}"]["min"], rows[f"overlay.{key}"]["max"]) == RANGES[key][1:]
 
 
+
+
+def test_volumes_are_stored_from_0_to_1_and_the_old_ask_volume_still_loads(tmp_path):
+    """the window shows percent, the files keep the unit they had; what is out of range is refused, not guessed."""
+    (tmp_path / "config.toml").write_text("[vibe]\nask_volume = 0.35\n", encoding="utf-8")
+    v = settings.values(load_config(tmp_path))
+    assert (v["vibe.master_volume"], v["vibe.announce_volume"], v["vibe.talk_volume"], v["vibe.ask_volume"],
+            v["vibe.mute_all"]) == (1.0, 1.0, 1.0, 0.35, False)
+    for bad in (60, -0.1, "60%", "nan", None):
+        with pytest.raises(ValueError, match="from 0 to 1"):
+            settings.save(tmp_path, {"vibe.talk_volume": bad})
+    assert settings.save(tmp_path, {"vibe.talk_volume": "0.5", "vibe.mute_all": True}) == []  # at once
+    v = settings.values(load_config(tmp_path))
+    assert v["vibe.talk_volume"] == 0.5 and v["vibe.mute_all"] is True
+
+
+def test_the_sound_section_is_sorted_into_blocks():
+    rows = [i for i in settings.schema() if i["group"] == "voice"]
+    assert list(dict.fromkeys(i["sub"] for i in rows)) == ["volume", "announce", "ask", "talk", "tts", "quiet"]
+    assert [i["key"] for i in rows if i["sub"] == "volume"] == [
+        "vibe.master_volume", "vibe.mute_all", "vibe.announce_volume", "vibe.talk_volume", "vibe.ask_volume"]
+    assert {i["key"] for i in rows if i["type"] == "level"} == {i["key"] for i in rows if i.get("sound")} - {"vibe.ask_sound"}

@@ -5,13 +5,13 @@ With "播报" on, the question itself is read aloud, so no sound. Off, the overl
 sign. :class:`airvibe.talk.Talk` plays the sound on its one voice queue (never over a line being read) at most once
 per burst (``GAP_S``), not while ``Talk.in_call()``; this module makes the samples: a file (``[vibe] ask_sound``, .wav,
 .mp3, .flac or .ogg, anything libsndfile reads) or the built-in two-note sound generated here (no third-party
-audio in the repository), at ``ask_volume`` (0-1; 0 = no sound).
+audio in the repository). Its volume is not in the samples: the voice applies it while it plays
+(:class:`airvibe.talk.Volumes`).
 """
 
 from __future__ import annotations
 
 import logging
-import math
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -21,7 +21,6 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 GAP_S = 10.0  # asks that come within this long of the last sound are one burst: no second sound
-DEFAULT_VOLUME = 0.6
 MAX_S = 4.0  # a longer file is cut (with a short fade), so a wrong file never plays a whole song
 
 
@@ -63,47 +62,33 @@ def load(path: str | os.PathLike, rate: int) -> np.ndarray:
     return np.asarray(x, dtype=np.float32)
 
 
-def volume(raw) -> float:
-    try:
-        v = float(raw)
-    except (TypeError, ValueError):
-        return DEFAULT_VOLUME
-    return min(1.0, max(0.0, v)) if math.isfinite(v) else DEFAULT_VOLUME
-
-
-def samples(path: str, vol, rate: int) -> np.ndarray | None:
-    """What is played: the file (or the built-in sound for "") at ``vol``, clipped to [-1, 1]; None at volume 0.
-    ValueError when the file cannot be used."""
-    v = volume(vol)
-    if v <= 0:
-        return None
-    x = load(path, rate) if str(path or "").strip() else builtin(rate)
-    return np.clip(x * v, -1.0, 1.0).astype(np.float32)
+def samples(path: str, rate: int) -> np.ndarray:
+    """What is played: the file, or the built-in sound for "". ValueError when the file cannot be used."""
+    return load(path, rate) if str(path or "").strip() else builtin(rate)
 
 
 class AskSound:
     """The configured sound, read when asked for (the settings window changes it at once), decoded once per
-    (path, file time, volume). A file that cannot be used falls back to the built-in sound (logged once)."""
+    (path, file time). A file that cannot be used falls back to the built-in sound (logged once)."""
 
-    def __init__(self, setting: Callable[[], tuple[str, object]], rate: int) -> None:
-        self.setting = setting  # -> (ask_sound, ask_volume) as configured now
+    def __init__(self, setting: Callable[[], str], rate: int) -> None:
+        self.setting = setting  # -> ask_sound as configured now
         self.rate = rate
         self._key: tuple | None = None
-        self._x: np.ndarray | None = None
+        self._x = np.zeros(0, dtype=np.float32)
 
-    def __call__(self) -> np.ndarray | None:
-        path, vol = self.setting()
-        path = str(path or "").strip()
+    def __call__(self) -> np.ndarray:
+        path = str(self.setting() or "").strip()
         try:
             mtime = os.path.getmtime(path.strip('"')) if path else 0.0
         except OSError:
             mtime = -1.0
-        key = (path, mtime, volume(vol))
+        key = (path, mtime)
         if key != self._key:
             try:
-                self._x = samples(path, vol, self.rate)
+                self._x = samples(path, self.rate)
             except ValueError as exc:
                 log.warning("ask sound %s: %s; the built-in sound plays instead", path, exc)
-                self._x = samples("", vol, self.rate)
+                self._x = samples("", self.rate)
             self._key = key
         return self._x

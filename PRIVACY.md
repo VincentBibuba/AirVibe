@@ -44,7 +44,7 @@ something secret (an API key in an open `.env` file, a token in a terminal): swi
 
 **edge-tts** is a community package that uses the endpoint of Microsoft Edge's read-aloud feature. It is not an
 official, documented Microsoft API: it may change or stop working, and its use is governed by Microsoft's terms,
-not by a contract with you. Choose the Windows voices (`talk_tts = "windows"`, or Settings > Voice and sounds) to
+not by a contract with you. Choose the Windows voices (`talk_tts = "windows"`, or Settings > Sound) to
 keep read-aloud text on your computer.
 
 ## Your agents' own terms

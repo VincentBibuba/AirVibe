@@ -37,7 +37,7 @@ AirVibe 在你自己的电脑上运行。没有 AirVibe 的服务器、账号，
 `airvibe config set vibe.dictate_context false`。
 
 **edge-tts** 是一个社区软件包，用的是 Microsoft Edge「大声朗读」功能的接口。它不是微软公开、有文档的正式 API：可能会变或停用，
-使用它受微软的条款约束，而不是和你签的合同。选 Windows 自带的声音（`talk_tts = "windows"`，或 设置 › 播报与提示音），朗读的文字就留在
+使用它受微软的条款约束，而不是和你签的合同。选 Windows 自带的声音（`talk_tts = "windows"`，或 设置 › 声音），朗读的文字就留在
 你的电脑上。
 
 ## 各 agent 自己的条款

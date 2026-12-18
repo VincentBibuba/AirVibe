@@ -21,6 +21,7 @@ from airvibe.talk import (
     Speaker,
     Talk,
     TalkSettings,
+    Volumes,
     doc_lang,
     parse_talk_command,
     quiet_window,
@@ -589,7 +590,7 @@ async def test_quiet_hours_hold_back_every_line_and_sound_at_one_place():
     assert talk.say("2号完成了。") is False and talk.may_say(own=True) is False
     talk.set_announce(False)
     assert talk.ask_chime() is False  # the ask sound
-    assert talk.play_sound(np.ones(10, np.float32)) is True  # the settings window's 试听 still plays
+    assert talk.preview("ask", np.ones(10, np.float32)) is True  # the settings window's 试听 still plays
     await settle(talk)
     assert sp.played == [10] and sp.spoken == [] and talk.listener.calls == []
     quiet[0] = False  # nothing skipped is played later
@@ -641,3 +642,118 @@ def test_quiet_hours_in_the_api_and_the_settings_window(tmp_path, monkeypatch):
             assert app.state.vibe["hub"].talk.quiet() is False
         assert c.post("/quiet/override", headers=h, json={"on": "yes"}).status_code == 400
         assert c.post("/quiet/override", headers=h, json={"on": False}).json()["override"] is False
+
+
+# ---- volumes -----------------------------------------------------------------------------------------
+class _Card:
+    """The sound card: every block that reaches it; ``at(n)`` runs when block ``n`` has been written."""
+
+    def __init__(self, at=None):
+        self.blocks, self.at = [], at or {}
+
+    def write(self, block):
+        self.blocks.append(block.copy())
+        self.at.get(len(self.blocks), lambda: None)()
+
+    def close(self, drop):
+        pass
+
+
+class _Flat:
+    """A voice of flat samples at 0.8, 10 blocks a piece."""
+
+    name = "flat"
+
+    def has(self, lang):
+        return True
+
+    def synth(self, text, lang):
+        return np.full(Speaker.BLOCK * 10, 0.8, dtype=np.float32)
+
+
+def _loud(vibe, at=None, **kw):
+    """A Talk with the real Speaker on a fake sound card, at the volumes of ``vibe`` (changed by the test)."""
+    card = _Card(at)
+    talk = Talk(TalkSettings(talk=True), lambda e: None, speaker=Speaker([_Flat()], lambda: card), lang="zh",
+                chime=lambda: np.full(Speaker.BLOCK * 10, 0.8, dtype=np.float32), volume=Volumes(lambda: vibe), **kw)
+    talk.sent(1)
+    return talk, card
+
+
+async def _level(vibe, kind):
+    """How loud ``kind`` reaches the sound card (its samples are 0.8); None when nothing does."""
+    talk, card = _loud(vibe, announce=kind == "announce")
+    started = {"announce": lambda: talk.say("1号完成了。"), "reply": lambda: talk.reply(1, "改好了。"),
+               "ask": talk.ask_chime}[kind]()
+    await settle(talk)
+    assert started == bool(card.blocks)
+    return round(float(np.max(np.concatenate(card.blocks))) / 0.8, 3) if card.blocks else None
+
+
+async def test_each_kind_of_sound_follows_its_own_volume_and_the_master():
+    kinds = ("announce", "reply", "ask")
+    assert [await _level({}, k) for k in kinds] == [1.0, 1.0, 0.6]  # the defaults: as loud as before
+    own = {"announce_volume": 0.5, "talk_volume": 0.25, "ask_volume": 0.75}
+    assert [await _level(own, k) for k in kinds] == [0.5, 0.25, 0.75]
+    assert [await _level({**own, "master_volume": 0.4}, k) for k in kinds] == [0.2, 0.1, 0.3]
+    assert [await _level({**own, "mute_all": True}, k) for k in kinds] == [None] * 3
+    assert [await _level({**own, "master_volume": 0}, k) for k in kinds] == [None] * 3
+    assert [await _level({**own, "talk_volume": 0}, k) for k in kinds] == [0.5, None, 0.75]
+
+
+def test_a_volume_that_is_no_number_is_the_default_and_the_reason_for_silence_is_known():
+    vibe = {"announce_volume": "loud", "talk_volume": 3, "ask_volume": float("nan")}
+    v = Volumes(lambda: vibe)
+    assert (v("announce"), v("reply"), v("ask")) == (1.0, 1.0, 0.6)
+    vibe.update(announce_volume=0)
+    assert (v.silent("announce"), v.silent("reply")) == ("own", "")
+    vibe.update(master_volume=0)
+    assert v.silent("reply") == "master"
+    vibe.update(mute_all=True)
+    assert v.silent("reply") == "mute"
+
+
+async def test_a_new_volume_reaches_what_is_already_playing_without_a_click():
+    vibe = {}
+    talk, card = _loud(vibe, {3: lambda: vibe.update(master_volume=0.5), 6: lambda: vibe.update(mute_all=True),
+                              8: lambda: vibe.update(mute_all=False)})
+    assert talk.reply(1, "改好了。")
+    await settle(talk)
+    ends = [round(float(b[-1]) / 0.8, 3) for b in card.blocks]
+    assert ends == [1, 1, 1, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5]  # the next block; unmuted, it goes on
+    x = np.concatenate(card.blocks)
+    assert float(np.max(np.abs(np.diff(x)))) < 0.01  # a fade, never a jump
+
+
+async def test_a_line_turned_down_while_it_waits_is_not_read_and_nothing_is_listened_for():
+    vibe = {}
+    talk, card = _loud(vibe, {1: lambda: vibe.update(talk_volume=0)}, announce=True)
+    talk.listener = FakeListener(["不该听到"])
+    talk.say("1号完成了。")
+    assert talk.reply(1, "改好了。")  # queued behind it
+    await settle(talk)
+    await asyncio.sleep(0.02)
+    await settle(talk)
+    assert len(card.blocks) == 10 and talk.listener.calls == []
+
+
+async def test_the_ask_sound_plays_when_the_question_is_read_at_volume_0():
+    talk, _ = _loud({"announce_volume": 0}, announce=True)
+    assert talk.say("2号在问：合并吗？") is False and talk.ask_chime() is True
+    await settle(talk)
+
+
+async def test_a_preview_waits_for_the_line_being_read_and_follows_its_own_volume():
+    vibe = {"announce_volume": 0.5, "talk_volume": 0.25}
+    talk, card = _loud(vibe, announce=True, quiet=lambda: bool(card.blocks))  # quiet hours begin after the first block
+    events = []
+    talk.emit = events.append
+    assert talk.say("1号完成了。")  # the line being read
+    assert talk.preview("reply") and talk.preview("reply") and talk.preview("ask", talk.chime())  # pressed twice: once
+    talk.set_announce(False)  # what AirVibe says on its own is dropped; what the user asked to hear is not
+    for _ in range(3):
+        await settle(talk)
+        await asyncio.sleep(0.02)
+    levels = [round(float(b[-1]) / 0.8, 3) for b in card.blocks]
+    assert levels[-20:] == [0.25] * 10 + [0.6] * 10 and set(levels[:-20]) <= {0.5}
+    assert [e["state"] for e in events].count("speaking") == 1  # the line; a preview changes no state

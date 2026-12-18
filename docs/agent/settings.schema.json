@@ -308,6 +308,54 @@
    "x-group": "dictate",
    "x-restart": true
   },
+  "vibe.master_volume": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 1,
+   "default": 1.0,
+   "title": "Master volume",
+   "description": "Scales all the volumes below; Play goes through each one that can be heard",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.mute_all": {
+   "type": "boolean",
+   "default": false,
+   "title": "Mute all",
+   "description": "No sound at all; the sliders stay where they are",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.announce_volume": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 1,
+   "default": 1.0,
+   "title": "Announcement volume",
+   "description": "Finished work, questions waiting for you, answers to your commands",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.talk_volume": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 1,
+   "default": 1.0,
+   "title": "Conversation reply volume",
+   "description": "Replies read aloud in conversation mode; at 0% they are not read and AirVibe does not listen afterwards",
+   "x-group": "voice",
+   "x-restart": false
+  },
+  "vibe.ask_volume": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 1,
+   "default": 0.6,
+   "title": "Ask sound volume",
+   "description": "The one sound when something starts waiting for you",
+   "x-group": "voice",
+   "x-restart": false
+  },
   "vibe.announce": {
    "type": "boolean",
    "default": false,
@@ -324,13 +372,58 @@
    "x-group": "voice",
    "x-restart": false
   },
-  "vibe.ask_volume": {
-   "type": "number",
-   "default": 0.6,
-   "title": "Ask sound volume",
-   "description": "0–1, 0 = none",
+  "vibe.talk": {
+   "type": "boolean",
+   "default": false,
+   "title": "Conversation mode on at start",
+   "description": "AirVibe starts with conversation mode on",
    "x-group": "voice",
-   "x-restart": false
+   "x-restart": true
+  },
+  "vibe.talk_listen_s": {
+   "type": "number",
+   "default": 8.0,
+   "title": "Seconds to wait for you",
+   "description": "After reading, how long conversation mode listens (0 = not at all)",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.talk_barge_voice": {
+   "type": "boolean",
+   "default": false,
+   "title": "Speaking stops the voice",
+   "description": "Use a headset: on speakers it hears itself",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.talk_max_chars": {
+   "type": "integer",
+   "minimum": 0,
+   "default": 300,
+   "title": "Read at most this many characters",
+   "description": "The rest of a long reply is on screen",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.talk_tts": {
+   "enum": [
+    "edge",
+    "auto",
+    "windows"
+   ],
+   "default": "edge",
+   "title": "Voice",
+   "description": "For conversation mode and announcements. The neural voices come from edge-tts; when offline, this PC's voices read",
+   "x-group": "voice",
+   "x-restart": true
+  },
+  "vibe.talk_rate": {
+   "type": "number",
+   "default": 1.5,
+   "title": "Speaking speed",
+   "description": "1 = normal, 1.5 = 1.5x (0.5–3)",
+   "x-group": "voice",
+   "x-restart": true
   },
   "vibe.quiet_hours": {
    "type": "boolean",
@@ -355,59 +448,6 @@
    "description": "Sound comes back at this time",
    "x-group": "voice",
    "x-restart": false
-  },
-  "vibe.talk": {
-   "type": "boolean",
-   "default": false,
-   "title": "Conversation mode on at start",
-   "description": "AirVibe starts with conversation mode on",
-   "x-group": "voice",
-   "x-restart": true
-  },
-  "vibe.talk_tts": {
-   "enum": [
-    "edge",
-    "auto",
-    "windows"
-   ],
-   "default": "edge",
-   "title": "Voice",
-   "description": "For conversation mode and announcements",
-   "x-group": "voice",
-   "x-restart": true
-  },
-  "vibe.talk_rate": {
-   "type": "number",
-   "default": 1.5,
-   "title": "Speaking speed",
-   "description": "1 = normal, 1.5 = 1.5x (0.5–3)",
-   "x-group": "voice",
-   "x-restart": true
-  },
-  "vibe.talk_barge_voice": {
-   "type": "boolean",
-   "default": false,
-   "title": "Speaking stops the voice",
-   "description": "Use a headset: on speakers it hears itself",
-   "x-group": "voice",
-   "x-restart": true
-  },
-  "vibe.talk_max_chars": {
-   "type": "integer",
-   "minimum": 0,
-   "default": 300,
-   "title": "Read at most this many characters",
-   "description": "The rest of a long reply is on screen",
-   "x-group": "voice",
-   "x-restart": true
-  },
-  "vibe.talk_listen_s": {
-   "type": "number",
-   "default": 8.0,
-   "title": "Seconds to wait for you",
-   "description": "After reading, how long conversation mode listens (0 = not at all)",
-   "x-group": "voice",
-   "x-restart": true
   },
   "vibe.notify_cmd": {
    "type": "array",

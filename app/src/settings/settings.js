@@ -80,9 +80,9 @@
     } else if (item.type === 'agents') {  // ACP agents: one "name = command" per line
       input = el('textarea', 'agents'); input.rows = 3; input.spellcheck = false;
       input.placeholder = I('settings.ui.agentsHint');
-    } else if (item.type === 'range') {  // a slider from min to max (the overlay's look)
+    } else if (slider(item)) {  // from min to max (the overlay's look), or a volume in percent
       input = el('input'); input.type = 'range';
-      input.min = String(item.min); input.max = String(item.max); input.step = String(item.step || 1);
+      input.min = String(item.min || 0); input.max = String(item.max || 100); input.step = String(item.step || (item.type === 'level' ? 5 : 1));
     } else if (item.type === 'time') {  // HH:MM (quiet hours)
       input = el('input'); input.type = 'time';
     } else if (item.type === 'number' || item.type === 'int') {
@@ -95,13 +95,17 @@
     }
     return input;
   }
+  const slider = (item) => item.type === 'range' || item.type === 'level';
+  const scale = (item) => (item.type === 'level' ? 100 : 1);  // a volume is stored as 0-1 and shown as 0-100%
+  const unit = (item) => (item.type === 'level' ? '%' : item.unit || '');
   function show(rec, v) {  // put a value into the row's control
     const { item, input } = rec;
-    if (item.type === 'range') {  // the value itself is kept: one off the slider's steps (88%) is not moved to 90
-      input.value = String(v ?? item.min);
-      if (window.airvibeSyncRange) window.airvibeSyncRange(input);
+    if (slider(item)) {  // the value itself is kept: one off the slider's steps (88%) is not moved to 90
       rec.value = v == null ? null : Number(v);
-      rec.out.textContent = rec.value == null ? '' : `${rec.value}${item.unit || ''}`;
+      const shown = rec.value == null ? null : Math.round(rec.value * scale(item));
+      input.value = String(shown ?? (item.min || 0));
+      if (window.airvibeSyncRange) window.airvibeSyncRange(input);
+      rec.out.textContent = shown == null ? '' : `${shown}${unit(item)}`;
       return;
     }
     if (item.type === 'bool') input.checked = Boolean(v);
@@ -125,7 +129,7 @@
       const lines = input.value.split('\n').map((l) => l.trim()).filter(Boolean);
       return Object.fromEntries(lines.map((l) => [l.slice(0, Math.max(0, l.indexOf('='))).trim() || l, l.includes('=') ? l.slice(l.indexOf('=') + 1).trim() : '']));
     }
-    if (item.type === 'range' || numeric(item)) return input.value === '' ? null : Number(input.value);
+    if (slider(item) || numeric(item)) return input.value === '' ? null : Number(input.value) / scale(item);
     if (item.type === 'number' || item.type === 'int') return input.value === '' ? null : Number(input.value);
     if (item.type === 'list') return input.value.split(/[,，]/).map((x) => x.trim()).filter(Boolean);
     return input.value.trim();
@@ -163,6 +167,7 @@
         const how = r.restart && r.restart.length ? I('settings.ui.savedRestart') + r.restart.map((k) => words(k)[0]).join('、')
           : rec.item.restart ? I('settings.ui.saved') : I('settings.ui.savedNow');
         message(`${words(rec.item.key)[0]}: ${how}`, 'ok');
+        if (rec.item.group === 'voice') for (const n of document.querySelectorAll('.trynote')) n.textContent = '';  // why a 试听 was silent
       }
       mark(rec, 'saved');
     } catch (e) {
@@ -172,18 +177,22 @@
     }
   }
 
-  // the ask sound: 试听 plays what the path and volume fields say now
-  function withTry(input) {
-    const btn = el('button', 'small', I('settings.ui.tryIt'));
-    btn.type = 'button';
+  // 试听: the engine plays this kind of sound after what it is reading, at the volumes as they are now (a
+  // change made just before is saved first); next to the button: playing, waiting, or why nothing is heard
+  let saving = Promise.resolve();
+  function withTry(kind) {
+    const btn = el('button', 'small', I('settings.ui.tryIt')); btn.type = 'button';
+    const note = el('div', 'trynote'); note.setAttribute('role', 'status');
     btn.addEventListener('click', async () => {
-      const vol = rows.get('vibe.ask_volume');
-      const body = { path: input.value.trim() };
-      if (vol && vol.input.value !== '') body.volume = Number(vol.input.value);
-      try { message(I('settings.ui.tried').replace('{s}', (await api('POST', '/vibe/ask_sound/test', body)).seconds), 'ok'); }
-      catch (e) { message(I('settings.ui.tryFail') + (e.message || e), 'err'); }
+      note.textContent = '';
+      await saving;
+      try {
+        const r = await api('POST', '/vibe/sound/test', { kind });
+        note.textContent = I(r.silent ? `settings.ui.silent.${r.silent}` : r.waits ? 'settings.ui.tryWaits' : 'settings.ui.tried');
+        note.classList.toggle('warn', Boolean(r.silent));
+      } catch (e) { note.textContent = I('settings.ui.tryFail') + (e.message || e); note.classList.add('warn'); }
     });
-    return btn;
+    return [btn, note];
   }
 
   // the languages: a row with ``follows`` offers only the ticked ones (and the value it has, and "" / auto)
@@ -315,9 +324,9 @@
     if (hint) text.append(el('div', 'hint', hint));
     const input = control(item); input.id = id;
     const ctl = el('div', 'ctl'); ctl.append(input);
-    if (item.key === 'vibe.ask_sound') ctl.append(withTry(input));
-    const out = item.type === 'range' ? el('output', 'rval') : null;
+    const out = slider(item) ? el('output', 'rval') : null;
     if (out) { out.htmlFor = id; ctl.append(out); }
+    if (item.sound) ctl.append(...withTry(item.sound));
     row.append(text, ctl);
     row.dataset.find = [name, hint, item.key, ...(item.choices || []).map((c) => choiceLabel(item, c))].join(' ').toLowerCase();
     box.append(row);
@@ -326,11 +335,11 @@
     if (item.follows) follow(rec);
     if (item.type === 'langs' || item.type === 'apps' || item.type === 'agents') row.classList.add('wide');
     if (out) input.addEventListener('input', () => {
-      out.textContent = `${input.value}${item.unit || ''}`;
+      out.textContent = `${input.value}${unit(item)}`;
       if (item.preview) preview(rec, Number(input.value));
     });
     if (item.type === 'accel') taken(rec, Boolean(rec.value) && (cfg.keysTaken || []).includes(rec.value));
-    input.addEventListener('change', () => commit(rec));
+    input.addEventListener('change', () => { saving = Promise.all([saving, commit(rec)]).then(() => {}); });
     rows.set(item.key, rec);
   }
 
@@ -392,7 +401,11 @@
       }
       form.append(box);
       const go = el('button', null, title); go.type = 'button';
-      go.addEventListener('click', () => { $('search').value = ''; filter(); box.scrollIntoView({ block: 'start' }); });
+      go.addEventListener('click', () => {
+        $('search').value = ''; filter();
+        box.style.scrollMarginTop = `${document.querySelector('header').offsetHeight + 8}px`;  // taller in a narrow window
+        box.scrollIntoView({ block: 'start' });
+      });
       nav.append(go);
     }
     langNotes();

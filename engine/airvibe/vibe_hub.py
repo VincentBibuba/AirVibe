@@ -790,8 +790,9 @@ class VibeHub(OrcaVoice):
     def _chime(self, keys: list[str]) -> None:
         """The ask sound for entries new in the waiting list, and a line per entry in its log."""
         played = self.talk.ask_chime()
-        why = ("" if played else "quiet hours" if self.talk.quiet() else "播报 on: read instead" if self.talk.announce
-               else "voice held" if self.talk.in_call() else "no sound set" if self.talk.chime is None else "same burst, or volume 0")
+        why = ("" if played else "quiet hours" if self.talk.quiet() else "播报 on: read instead" if self.talk.reads_asks()
+               else "voice held" if self.talk.in_call() else "no sound set" if self.talk.chime is None
+               else "volume 0 or muted" if self.talk.volume("ask") <= 0 else "same burst")
         self.waiting.chimed(keys, played, why)
 
     def _in_flight(self) -> bool:

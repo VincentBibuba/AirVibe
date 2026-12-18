@@ -17,7 +17,8 @@ confirmations. One utterance at a time, never two at once; those lines are spoke
 With "播报" off, a question that starts waiting plays a short sound instead (:mod:`airvibe.chime`), on the
 same queue, once per burst, never while ``in_call()`` holds the voice back. During quiet hours
 (:class:`QuietHours`) nothing is read and no sound is played: ``quiet()`` holds the voice back like
-``in_call()``, and nothing skipped is played later.
+``in_call()``, and nothing skipped is played later. How loud each kind of sound is: :class:`Volumes`, applied
+to every 40 ms block as it goes out, so a change reaches what is playing.
 
 Voices are free (owner's rule): by default Microsoft's neural voices through edge-tts (online; Xiaoxiao, Nanami,
 Ava), with Windows' own SAPI voices (offline, on the CPU) when edge-tts is missing or offline; ``talk_tts`` =
@@ -48,8 +49,8 @@ from .chime import GAP_S
 log = logging.getLogger(__name__)
 
 RATE = 24000  # what is played; every voice is resampled to it
-SOUND_ASK = "sound:ask"  # the queue kinds of sounds: a newer one replaces a queued one of its kind
-SOUND_TEST = "sound:test"
+SOUND_ASK = "sound:ask"  # the ask sound's queue kind: a newer one replaces a queued one
+TEST = "test:"  # the settings window's 试听: TEST + a kind of VOLUMES
 
 
 @dataclass
@@ -146,6 +147,8 @@ SAID = {
            "ja": "会話モードにしました。返事を読み上げて、そのまま次を聞きます。「会話終了」で止めます。",
            "en": "Conversation mode on: replies are read aloud and I listen for your answer. Say \"end conversation\" to stop."},
     "off": {"zh": "对话模式关了。", "ja": "会話モードを終了しました。", "en": "Conversation mode off."},
+    "test:announce": {"zh": "播报的音量是这样。", "ja": "読み上げの音量です。", "en": "This is how loud read-outs are."},
+    "test:reply": {"zh": "对话朗读的音量是这样。", "ja": "会話の返事の音量です。", "en": "This is how loud replies are."},
     "announce_on": {"zh": "语音播报开了。", "ja": "読み上げをオンにしました。", "en": "Voice announcements on."},
     "announce_off": {"zh": "语音播报关了。", "ja": "読み上げをオフにしました。", "en": "Voice announcements off."},
 }
@@ -468,6 +471,8 @@ class Speaker:
         # an online voice's first piece of a line that waits its turn, fetched while the current one plays
         self._ahead = ThreadPoolExecutor(max_workers=1, thread_name_prefix="airvibe-tts-ahead")
         self._early: dict[tuple[str, str], Future] = {}
+        self.gain: Callable[[], float] = lambda: 1.0  # the volume now (0-1), asked for every block
+        self._level: float | None = None  # the last block's volume; None: nothing of this line played yet
         self.missing: set[str] = set()  # languages that no voice could read (told once)
         self.playing = False
         self.last_played = 0.0  # monotonic time the voice last made a sound (the always-on mic ignores it)
@@ -513,8 +518,24 @@ class Speaker:
         self.missing.add(lang)
         return None
 
+    def _write(self, sink: Sink, x: np.ndarray) -> None:
+        """``x`` to the sound card block by block, each at the volume of that moment (the samples themselves keep
+        none). A change fades over one block, so it does not click."""
+        self.playing = True
+        for i in range(0, x.size, self.BLOCK):
+            if self._stop.is_set():
+                break
+            block = x[i: i + self.BLOCK]
+            now = self.gain()
+            was = now if self._level is None else self._level
+            self._level = now
+            level = now if was == now else np.linspace(was, now, block.size, dtype=np.float32)
+            sink.write(np.clip(block * level, -1.0, 1.0))
+            self.last_played = time.monotonic()
+
     def _play_all(self, parts: list[tuple[str, str]]) -> bool:
         q: queue.Queue = queue.Queue(maxsize=2)
+        self._level = None
 
         def produce() -> None:
             try:
@@ -538,12 +559,7 @@ class Speaker:
                     continue  # drain, so the producer is never stuck on a full queue
                 if sink is None:
                     sink = self.sink_factory()
-                self.playing = True
-                for i in range(0, x.size, self.BLOCK):
-                    if self._stop.is_set():
-                        break
-                    sink.write(x[i: i + self.BLOCK])
-                    self.last_played = time.monotonic()
+                self._write(sink, x)
         finally:
             self.playing = False
             if sink is not None:
@@ -560,15 +576,11 @@ class Speaker:
 
     def _play_samples(self, x: np.ndarray) -> bool:
         sink = None
+        self._level = None
         try:
-            for i in range(0, x.size, self.BLOCK):
-                if self._stop.is_set():
-                    break
-                if sink is None:
-                    sink = self.sink_factory()
-                    self.playing = True
-                sink.write(x[i: i + self.BLOCK])
-                self.last_played = time.monotonic()
+            if not self._stop.is_set():
+                sink = self.sink_factory()
+                self._write(sink, x)
         finally:
             self.playing = False
             if sink is not None:
@@ -658,6 +670,42 @@ class QuietHours:
                 "override": self.overridden, "until": self._until.timestamp() if self.overridden else None, "next": nxt}
 
 
+# ---- volumes ----------------------------------------------------------------------------------------
+# what AirVibe plays, by kind -> its ``[vibe]`` key and default (0-1): its own lines ("播报"), the replies read in
+# conversation mode, the ask sound
+VOLUMES = {"announce": ("announce_volume", 1.0), "reply": ("talk_volume", 1.0), "ask": ("ask_volume", 0.6)}
+MASTER = ("master_volume", 1.0)  # multiplies all of them
+
+
+def volume(raw, default: float) -> float:
+    """A volume setting as a number from 0 to 1; ``default`` when it is not one."""
+    try:
+        v = float(raw)
+    except (TypeError, ValueError):
+        return default
+    return min(1.0, max(0.0, v)) if math.isfinite(v) else default
+
+
+class Volumes:
+    """How loud each kind of sound is now. ``settings()``: the ``[vibe]`` table as it is now (the settings window
+    and ``airvibe config`` change it at once)."""
+
+    def __init__(self, settings: Callable[[], dict]) -> None:
+        self.settings = settings
+
+    def _read(self, key: str, default: float) -> float:
+        return volume((self.settings() or {}).get(key, default), default)
+
+    def silent(self, kind: str) -> str:
+        """Why ``kind`` makes no sound: "mute" (``mute_all``), "master" or "own" (that volume is 0); "" = it does."""
+        if (self.settings() or {}).get("mute_all", False):
+            return "mute"
+        return "master" if self._read(*MASTER) <= 0 else "own" if self._read(*VOLUMES[kind]) <= 0 else ""
+
+    def __call__(self, kind: str) -> float:
+        return 0.0 if self.silent(kind) else self._read(*MASTER) * self._read(*VOLUMES[kind])
+
+
 # ---- the turn: reply -> speak -> (barge-in | done -> listen -> send) ----------------------------------
 class Listener(Protocol):
     """One recording at a time. ``cancel`` that comes before ``hear`` has started makes that ``hear`` return ""
@@ -678,19 +726,23 @@ class Talk:
 
     ``announce`` is the "播报" switch: unsolicited lines (digests, questions waiting on the user) are read
     only while it is on; answers to the user's own commands also while conversation mode is on. With it off, a
-    new question plays ``chime`` instead (``ask_chime``); None = no sound (tests)."""
+    new question plays ``chime`` instead (``ask_chime``); None = no sound (tests).
+
+    ``volume`` gives each kind's volume now (:class:`Volumes`). A line whose volume is 0 (or muted) when its turn
+    comes is not read, and nothing is listened for; one that is being read goes on at the new volume."""
 
     MAX_PENDING = 8
 
     def __init__(self, settings: TalkSettings, emit: Callable[[dict], None], speaker: Speaker | None = None,
                  lang: str = "zh", in_call: Callable[[], bool] = lambda: False, announce: bool = False,
                  chime: Callable[[], np.ndarray | None] | None = None,
-                 quiet: Callable[[], bool] = lambda: False) -> None:
+                 quiet: Callable[[], bool] = lambda: False, volume: Callable[[str], float] = lambda kind: 1.0) -> None:
         self.settings = settings
         self.emit = emit
         self.lang = lang
         self.in_call = in_call
         self.quiet = quiet  # quiet hours now (QuietHours.active): nothing is read or played
+        self.volume = volume  # a kind of VOLUMES -> its volume now, 0-1
         self._speaker = speaker
         self.listener: Listener | None = None  # set by the server (the mic); None = read only, no listening
         self.send: Callable[[str], Awaitable[object]] | None = None  # routes what the user said (VibeHub.command)
@@ -708,7 +760,7 @@ class Talk:
         self._told_missing: set[str] = set()
         self.chime = chime  # the ask sound as configured now (airvibe.chime.AskSound)
         self._chimed_at = -1e9
-        self._sounds: dict[str, np.ndarray] = {}  # queued sounds by kind (SOUND_ASK, SOUND_TEST): their samples
+        self._sounds: dict[str, np.ndarray] = {}  # queued sounds by kind (SOUND_ASK, TEST + "ask"): their samples
 
     @property
     def speaker(self) -> Speaker:
@@ -737,15 +789,16 @@ class Talk:
         self.announce = bool(on)
         if on:
             return
-        self._pending = [p for p in self._pending if p[0] is not None or p[3] in self._sounds]
+        self._pending = [p for p in self._pending if p[0] is not None or p[3] in self._sounds or p[3].startswith(TEST)]
         if self.active and self.state == "speaking" and self.agent is None and self._speaker is not None:
             self._why = "off"
             self._speaker.stop()
 
     def may_say(self, own: bool = False) -> bool:
         """AirVibe's own line would be read now: "播报" on, or ``own`` (an answer to the user's command) with
-        conversation mode on; never while ``in_call()`` or ``quiet()`` holds the voice back."""
-        return (self.announce or (own and self.on)) and not self.in_call() and not self._hushed("line")
+        conversation mode on; never while ``in_call()`` or ``quiet()`` holds the voice back, nor at volume 0."""
+        return ((self.announce or (own and self.on)) and not self.in_call() and self.volume("announce") > 0
+                and not self._hushed("line"))
 
     def sent(self, n: int) -> None:
         """The user sent a command to session ``n``: its replies are the ones read."""
@@ -761,7 +814,7 @@ class Talk:
         """A reply from session ``n`` finished; True when it will be read aloud (no spoken digest then)."""
         if not self.on or n != self.peer or self.in_call() or not speakable(text, self.settings.talk_max_chars, self.lang):
             return False
-        if self._hushed("reply"):
+        if self.volume("reply") <= 0 or self._hushed("reply"):
             return False
         self._queue(n, text, True)
         return True
@@ -777,21 +830,26 @@ class Talk:
         return True
 
     def ask_chime(self) -> bool:
-        """A question started waiting on the user: with "播报" off (on, the question itself is read), play
-        the ask sound on the voice queue, after whatever is being read. Asks within ``chime.GAP_S`` of the last
-        sound are one burst: one sound. Not while ``in_call()``. True when the sound is queued."""
-        if self.chime is None or self.announce or self.in_call() or self._hushed("ask sound"):
+        """A question started waiting on the user: when it is not read (with "播报" on it is, unless the
+        read-outs' volume is 0), play the ask sound on the voice queue, after whatever is being read. Asks within
+        ``chime.GAP_S`` of the last sound are one burst: one sound. Not while ``in_call()``. True when the sound is
+        queued."""
+        if self.chime is None or self.reads_asks() or self.in_call() or self.volume("ask") <= 0 or self._hushed("ask sound"):
             return False
         now = time.monotonic()
         if now - self._chimed_at < GAP_S:
             return False
         x = self.chime()
-        if x is None or not x.size:  # volume 0
+        if x is None or not x.size:
             return False
         self._chimed_at = now
         self._sounds[SOUND_ASK] = x
         self._queue(None, "", False, SOUND_ASK)
         return True
+
+    def reads_asks(self) -> bool:
+        """A question is read aloud, so it needs no sound: "播报" is on and can be heard."""
+        return self.announce and self.volume("announce") > 0
 
     def _hushed(self, what: str) -> bool:
         """Quiet hours: ``what`` is not read or played (logged); nothing is kept to play later."""
@@ -800,12 +858,14 @@ class Talk:
         log.info("quiet hours: %s not played", what)
         return True
 
-    def play_sound(self, x: np.ndarray) -> bool:
-        """The settings window's 试听: play ``x`` once on the queue (never over a line, not while ``in_call()``)."""
-        if self.in_call() or x is None or not x.size:
+    def preview(self, kind: str, sound: np.ndarray | None = None) -> bool:
+        """The settings window's 试听 for a kind of VOLUMES: ``sound``, else a short line, once on the queue (never over
+        a line being read; not while ``in_call()``; also in quiet hours, the user asked for it)."""
+        if self.in_call():
             return False
-        self._sounds[SOUND_TEST] = x
-        self._queue(None, "", False, SOUND_TEST)
+        if sound is not None:
+            self._sounds[TEST + kind] = sound
+        self._queue(None, "" if sound is not None else said(TEST + kind, self.lang), False, TEST + kind)
         return True
 
     def drop(self, kind: str) -> None:
@@ -874,12 +934,23 @@ class Talk:
         self._why = ""
         self._listen = listen = None
         sound = self._sounds.pop(kind, None) if kind else None
+        test = kind.startswith(TEST)
+        # whose volume it follows
+        source = kind.removeprefix(TEST) if test else "ask" if sound is not None else "announce" if n is None else "reply"
         try:
-            if kind != SOUND_TEST and self._hushed("queued " + (kind or "line")):  # queued before quiet hours began
+            if self.volume(source) <= 0:  # turned down since it was queued
+                return
+            self.speaker.gain = lambda: self.volume(source)
+            if not test and self._hushed("queued " + (kind or "line")):  # queued before quiet hours began
                 return
             if sound is not None:  # a sound: no state change, nothing listened for
                 if not self.in_call():
                     await self.speaker.play(sound)
+                return
+            if test:  # a line of the settings window: no state change either
+                if not self.in_call():
+                    await self.speaker.speak(segments(text, self.lang))
+                    self._tell_missing()
                 return
             spoken = speakable(text, self.settings.talk_max_chars, self.lang)
             self._set_state("speaking", n)
@@ -917,11 +988,11 @@ class Talk:
                 except (TimeoutError, asyncio.CancelledError, OSError, RuntimeError):
                     listen.cancel()
                 self._listen = None
-            if sound is None and self.state != "off":
+            if sound is None and not test and self.state != "off":
                 self._set_state("idle" if self.on else "off")
             # what may still play: nothing while in_call(); a sound with both switches off; a line with one on
             self._pending = [p for p in self._pending if not self.in_call()
-                             and (p[3] in self._sounds or self.on or self.announce)]
+                             and (p[3] in self._sounds or p[3].startswith(TEST) or self.on or self.announce)]
             self._prune()
             if self._pending:
                 self._task = asyncio.ensure_future(self._turn(*self._pending.pop(0)))

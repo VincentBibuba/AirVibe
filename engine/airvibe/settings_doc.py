@@ -102,6 +102,8 @@ def _values(item: dict) -> str:
     t = item["type"]
     if t == "range":
         return f"{item['min']} to {item['max']}, step {item.get('step', 1)}{(' ' + item['unit']) if item.get('unit') else ''}"
+    if t == "level":
+        return "0 to 1 (0.6 = 60 %)"
     if t == "auto_int":
         return f"`auto`, or {item['min']} to {item['max']}"
     if t in ("choice", "langs"):
@@ -159,6 +161,8 @@ def json_schema(schema: list[dict] | None = None, root: Path = ROOT, default: di
             p.update(type="integer", minimum=0)
         elif t == "number":
             p["type"] = "number"
+        elif t == "level":
+            p.update(type="number", minimum=0, maximum=1)
         elif t == "range":
             p.update(type="integer", minimum=i["min"], maximum=i["max"])
         elif t == "auto_int":
@@ -197,16 +201,23 @@ def user_page(lang: str, schema: list[dict] | None = None, root: Path = ROOT) ->
     switch = " · ".join(f"**{names[x]}**" if x == lang else f"[{names[x]}](../{x}/settings.md)" for x in LANGS)
     lines = [switch, "", GENERATED, "", f"# {w['title']}", "", w["intro"], ""]
     for g in dict.fromkeys(i["group"] for i in rows):
-        lines += [f"## {t.get(f'settings.group.{g}', g)}", "", t.get(f"settings.group.{g}.about", ""), "",
-                  f"| {w['setting']} | {w['what']} |", "|---|---|"]
-        for i in rows:
-            if i["group"] != g:
-                continue
+        mine = [i for i in rows if i["group"] == g]
+        blocks = all(i.get("sub") for i in mine)  # a section that is only blocks: a table per block, as in the window
+        head = [f"| {w['setting']} | {w['what']} |", "|---|---|"]
+        lines += [f"## {t.get(f'settings.group.{g}', g)}", "", t.get(f"settings.group.{g}.about", ""), "", *([] if blocks else head)]
+        sub = ""
+        for i in mine:
+            if blocks and i["sub"] != sub:
+                lines += [""] if sub else []
+                sub = i["sub"]
+                lines += [f"### {t.get(f'settings.sub.{sub}', sub)}", "", t.get(f"settings.sub.{sub}.about", ""), "", *head]
             k = i["key"]
             parts = [t.get(f"settings.key.{k}.hint", "")]
             if i["type"] == "choice" and not i.get("names"):
                 parts.append(f"{w['choices']}: " + " / ".join(t.get(f"settings.choice.{k}:{c}") or str(c)
                                                              for c in i["choices"]))
+            elif i["type"] == "level":
+                parts.append(w["range"].format(min=0, max=100, unit=" %" if lang == "en" else "%"))
             elif i["type"] == "range":
                 unit = (" " if lang == "en" else "") + i.get("unit", "") if i.get("unit") else ""
                 parts.append(w["range"].format(min=i["min"], max=i["max"], unit=unit))
