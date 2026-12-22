@@ -4,10 +4,6 @@
 
 ## With the installer
 
-**Coming**: the setup program is not published yet. Until it is, install
-[by asking your AI](#by-asking-your-ai) or [by hand](#by-hand-on-windows); this section and the next describe it as it
-will be.
-
 **Windows**: download `AirVibe-Setup-<version>.exe` from [Releases](https://github.com/VincentBibuba/AirVibe/releases)
 and double-click it. The pages: welcome, the install folder (default `%LOCALAPPDATA%\Programs\AirVibe`, no
 administrator rights), **Options** (the data folder for the speech models and Python, 0.7 to 12 GB; another drive
@@ -16,9 +12,11 @@ AirVibe now). The first start opens the setup window: your languages, the speech
 marked, with its size and the PC it suits), the download in the background, the keys, your coding agent and a
 microphone test. Everything can be changed later in the settings window.
 
-Not signed yet: if Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+The file is not signed: when Windows says "Windows protected your PC", click **More info**, then **Run anyway**. The
+[README](../../README.md#download-for-windows) has the file's SHA-256.
 
-**macOS** (preview): open the `.dmg`, drag AirVibe into Applications, right-click it there and choose **Open**
+**macOS** (preview): the `.dmg` is not published yet; until it is, install [from the source](macos.md). It will work like
+this: open the `.dmg`, drag AirVibe into Applications, right-click it there and choose **Open**
 (once; on macOS 15: System Settings > Privacy & Security > **Open Anyway**). The first start runs the same setup,
 plus the Accessibility permission and "Open at login".
 
@@ -69,7 +67,8 @@ the **AirVibe** shortcut (AirVibe.cmd does the same with a short console window)
 
 ## By hand on macOS
 
-The macOS version is a preview and has not been tested on a real Mac yet.
+The macOS version is a preview: it was run on one real Mac so far (iMac M1, 8 GB, macOS 14.5), without the microphone,
+real keys and pasting ([macOS](macos.md)).
 
 ```sh
 git clone https://github.com/VincentBibuba/AirVibe.git AirVibe

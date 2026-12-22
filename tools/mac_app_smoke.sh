@@ -12,6 +12,8 @@ cd "$ROOT/app"
 CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac dmg zip --arm64 --publish never
 ls -la dist
 APP=$(ls -d dist/mac-arm64/*.app | head -1)
+# a broken signature starts here but not where the app was downloaded (macOS calls it damaged)
+codesign --verify --deep --strict "$APP" || { echo "the app's signature is broken"; exit 1; }
 BIN="$APP/Contents/MacOS/$(basename "$APP" .app)"
 SMOKE="$ROOT/app/dist/smoke.json"
 rm -f "$SMOKE"

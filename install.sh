@@ -311,6 +311,8 @@ if [ "$(uname -s)" = Darwin ]; then
     app="installed"
     ok "launcher: $launcher"
   else app="failed: npm ci (see the lines above; docs/en/troubleshooting.md)"; fi
+  # the engine alone shows no window: say why there is no "AirVibe.command" to double-click
+  if [ -z "$launcher" ]; then warn "the app is not installed, so there is no AirVibe.command: $app"; fi
 else app="not installed by install.sh (Linux: engine only)"; fi
 extra=(--backend "$BACKEND" --backend-status "$status" --app "$app")
 [ -n "${launcher:-}" ] && extra+=(--launcher "$launcher")

@@ -21,9 +21,26 @@
 **两本说明书。** [给用户](docs/zh-CN/user-guide.md)：浮窗和设置窗口怎么用，不用敲命令。
 [给 agent](AGENT_GUIDE.md)：你的 AI agent 读它，就能帮你检查、调整、修好或改造 AirVibe。
 
-## 安装
+## 下载 Windows 版
 
-从源码安装：
+**[AirVibe-Setup-0.1.0.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.0/AirVibe-Setup-0.1.0.exe)**（115 MB，Windows 10/11 64 位；[全部版本](https://github.com/VincentBibuba/AirVibe/releases)）。免费，不需要管理员权限，也不用先装 Git 或 Node.js。
+第一次启动会问几个问题，然后下载 Python、语音模型和需要的依赖包（装好约占 0.6 GB）。
+
+**这个文件没有签名**，因为签名证书每年都要花钱。所以 Windows 会提醒：蓝色窗口写着「Windows 已保护你的电脑」，发布者显示为未知。
+点 **更多信息**，再点 **仍要运行**。在那之前浏览器也可能提示这个文件不常被下载，选择保留即可（Edge：**…** > **保留** > **显示更多** > **仍然保留**）。
+有些 Windows 11 电脑开着「智能应用控制」，
+这时 Windows 可能直接拦下，没有继续的按钮：请改用源码安装。
+
+想确认拿到的就是这里发布的文件，在下载文件夹里用 PowerShell 运行下面这行，对比结果：
+
+```powershell
+Get-FileHash .\AirVibe-Setup-0.1.0.exe
+# SHA-256: bbac1f1b93a0ce44084bb89e91f7638da09434ce55c5703830f306fd379ba5dc
+```
+
+每一页问什么、怎么不弹窗口安装：[安装](docs/zh-CN/setup.md)。
+
+## 从源码安装
 
 **Windows 10/11**（PowerShell；需要 [Git](https://git-scm.com/download/win)，浮窗应用还需要 [Node.js](https://nodejs.org/) 18+）：
 
@@ -36,7 +53,7 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 它会检查电脑，用 [uv](https://docs.astral.sh/uv/) 装好 Python、引擎和适合你显卡的语音模型，问一次你想按住哪些键，接上找到的第一个编程 agent，
 装好浮窗应用，最后做一次检查。不需要管理员权限。装完双击文件夹里的 **AirVibe** 快捷方式（AirVibe.cmd 也能启动，但会闪一下命令行窗口）。
 
-**macOS（预览版，还没在真机上测过）**：同样克隆，然后 `bash install.sh --yes`，双击 **AirVibe.command**，在辅助功能里允许这个应用
+**macOS（预览版，目前只在一台真机上跑过）**：先装 Node.js 18+，同样克隆，然后 `bash install.sh --yes`，双击 **AirVibe.command**，在辅助功能里允许这个应用
 （[macOS](docs/zh-CN/macos.md)）。
 
 选项、中国大陆镜像、更新和卸载：[安装](docs/zh-CN/setup.md)。
@@ -115,7 +132,7 @@ AirVibe 本次改用更小的语音引擎并提示你，语音不会丢。`airvi
 | 引擎、agent、`airvibe doctor`、`airvibe selftest` | 能 | 能（CI，Apple 芯片） | 能（CI） |
 | 麦克风 | 能 | 能（未在真 Mac 上试过） | 能（需要 libportaudio2） |
 | 按住说话键和听写键、打字进窗口 | 能 | 能，需要「辅助功能」权限（未在真 Mac 上试过） | 不能 |
-| 浮窗应用 | 能 | 能（从源码安装；未在真 Mac 上试过） | 能运行，未测试 |
+| 浮窗应用 | 能 | 能（从源码安装） | 能运行，未测试 |
 | 屏幕上下文（光标附近的文字、截图） | 能 | 不能（需要「屏幕录制」） | 不能 |
 | 语音模型 | NVIDIA 显卡或 CPU | CPU | NVIDIA 显卡或 CPU |
 

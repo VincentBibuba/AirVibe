@@ -4,16 +4,15 @@
 
 ## 用安装程序
 
-**即将提供**：安装程序还没有发布。在那之前请[让你的 AI 来装](#让你的-ai-来装)或[手动安装](#在-windows-上手动安装)；这一节和下一节写的是它发布后的样子。
-
 **Windows**：从 [Releases](https://github.com/VincentBibuba/AirVibe/releases) 下载 `AirVibe-Setup-<版本>.exe` 并双击。
 依次是：欢迎页、安装位置（默认 `%LOCALAPPDATA%\Programs\AirVibe`，不需要管理员权限）、**选项**（语音模型和 Python 的数据文件夹，
 0.7 到 12 GB，C 盘空间不多时会建议其他盘；桌面和开始菜单快捷方式；开机启动）、完成（立即启动 AirVibe）。第一次启动会打开设置窗口：
 你的语言、语音识别引擎（标出推荐的那个，并写明大小和适合的电脑）、后台下载、按键、编程 agent 和麦克风测试。以后都可以在设置窗口里改。
 
-暂时没有签名：如果 Windows 提示「Windows 已保护你的电脑」，点 **更多信息**，再点 **仍要运行**。
+这个文件没有签名：Windows 提示「Windows 已保护你的电脑」时，点 **更多信息**，再点 **仍要运行**。文件的 SHA-256 写在
+[README](../../README.zh-CN.md#下载-windows-版) 里。
 
-**macOS**（预览版）：打开 `.dmg`，把 AirVibe 拖进「应用程序」，在那里右键它选 **打开**（只需一次；macOS 15：系统设置 > 隐私与安全性 >
+**macOS**（预览版）：`.dmg` 还没有发布，在那之前请[从源码安装](macos.md)。发布后是这样用：打开 `.dmg`，把 AirVibe 拖进「应用程序」，在那里右键它选 **打开**（只需一次；macOS 15：系统设置 > 隐私与安全性 >
 **仍要打开**）。第一次启动会走同样的设置，另外请求辅助功能权限并询问是否「登录时打开」。
 
 ## 静默安装（脚本和 agent 用）
@@ -60,7 +59,7 @@ agent，装好浮窗应用（需要 Node.js 18+），最后运行 `airvibe docto
 
 ## 在 macOS 上手动安装
 
-Mac 版为预览版，尚未在真机测试。
+Mac 版是预览版：目前只在一台真机上跑过（iMac M1，8 GB，macOS 14.5），没有试麦克风、真实按键和粘贴（[macOS](macos.md)）。
 
 ```sh
 git clone https://github.com/VincentBibuba/AirVibe.git AirVibe

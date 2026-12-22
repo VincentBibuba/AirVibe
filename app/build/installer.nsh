@@ -327,6 +327,7 @@ Var kvForeign
         StrCpy $kvSeen 1
         StrCpy $R8 $kvName 5
         StrCpy $R7 $kvName 4 -4
+        StrCpy $R6 $kvName 6 -6
         ${If} $kvName == "runtime"
         ${OrIf} $kvName == "python"
         ${OrIf} $kvName == "cache"
@@ -348,6 +349,7 @@ Var kvForeign
         ${OrIf} $kvName == ".write-test"
         ${OrIf} $R8 == "vibe_"
         ${OrIf} $R7 == ".log"
+        ${OrIf} $R6 == ".log.1"
         ${Else}
           StrCpy $kvForeign 1
         ${EndIf}
@@ -678,6 +680,7 @@ Var kvForeign
   Delete "$kvDataDir\vibe_*.json"
   Delete "$kvDataDir\dictation_log.jsonl"
   Delete "$kvDataDir\*.log"
+  Delete "$kvDataDir\*.log.1"
   Delete "$kvDataDir\${KV_MARK}"
   RMDir "$kvDataDir"
   ${If} ${FileExists} "$kvDataDir\*.*"

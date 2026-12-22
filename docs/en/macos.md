@@ -2,13 +2,14 @@
 
 # AirVibe on a Mac
 
-The macOS version is a preview and has not been tested on a real Mac yet.
+The macOS version is a preview: it was run on one real Mac so far (iMac M1, 8 GB, macOS 14.5), without the microphone,
+real keys and pasting.
 
 ## What works
 
 | | On a Mac |
 |---|---|
-| Engine, agents, `airvibe doctor`, `airvibe selftest` | Yes (tested in CI on Apple Silicon) |
+| Engine, agents, `airvibe doctor`, `airvibe selftest` | Yes |
 | Speech recognition | On the CPU: SenseVoice or Fun-ASR-Nano (no CUDA on a Mac) |
 | Microphone | Yes; macOS asks once for access |
 | Hold-to-talk and dictation keys | Yes, after you allow the app under Accessibility |
@@ -17,12 +18,16 @@ The macOS version is a preview and has not been tested on a real Mac yet.
 | Screen context (the text around the cursor, screenshots, a screen area) | No: it needs the Screen Recording permission |
 | Rewriting a selected text by voice | No |
 
-## Never tried on a real Mac
+## Seen on a real Mac, and not tried yet
 
-The CI runs on Mac machines without a keyboard, a microphone or a person: it installs, builds the app, starts it
-with the engine and checks that both answer. These were never tried on a real Mac yet: **recording from a real
-microphone, the key hook with real keys, and pasting into another app**. If one does not work, please open an
-issue with what `airvibe doctor` prints.
+On an iMac M1 with 8 GB and macOS 14.5 these ran: `install.sh` with and without Node.js, `airvibe doctor` and
+`airvibe selftest`; SenseVoice-Small on generated Chinese, Japanese and English speech (3 to 5 s each, recognised in
+about 0.1 s); the overlay, the console, the settings window, and typed commands to a stand-in for Claude Code;
+a .dmg built there, with its setup run from a terminal.
+
+Not tried on a real Mac yet: **recording from a real microphone, the key hook with real keys, and pasting into another
+app**; nor a real agent, macOS's warning about a downloaded .dmg, and the setup window. If one does not work, please
+open an issue with what `airvibe doctor` prints.
 
 ## Allow the app
 
@@ -37,14 +42,15 @@ permission, dictated text goes to the clipboard and the overlay says so: press C
 
 ## Open the .dmg
 
-The .dmg is built by the project's CI and is not signed or notarized (that needs a paid Apple account), so macOS
-warns the first time:
+The .dmg is built by the project's CI. It is not signed with an Apple certificate or notarized (that needs a paid
+Apple account), so macOS warns the first time:
 
 - macOS 14 or older: right-click (or Control-click) the app > **Open** > **Open**.
 - macOS 15 or newer: open it once, then System Settings > Privacy & Security > **Open Anyway** near the bottom.
 - Or, in a terminal: `xattr -dr com.apple.quarantine "/Applications/AirVibe.app"`.
 
-The app needs the engine installed by `install.sh` (it reads where from the data folder); run `install.sh` first.
+The first start sets up the engine by itself; `install.sh` is only for a clone. After an update macOS may ask for the
+permissions again: the app's signature is a new one with every build.
 
 ## Keys on a Mac
 

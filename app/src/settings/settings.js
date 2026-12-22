@@ -57,7 +57,8 @@
     const k = `settings.choice.${item.key}:${c}`;
     return (I.has(k) ? I(k) : '') || (item.names || {})[c] || LANG_NAMES[c] || c;
   }
-  const accel = (a) => a.replace('CommandOrControl', 'Ctrl').replace(/\+/g, ' + ');
+  const mac = window.airvibe.i18n?.platform === 'darwin';  // shortcuts and system names as a Mac has them
+  const accel = (a) => (mac ? window.airvibeI18n.macKeys : String)(a.replace('CommandOrControl', 'Ctrl')).replace(/\+/g, ' + ');
 
   // the row's control: a select, an input, or the languages' or programs' editor (a div with setList/list)
   /** @param {AirVibeSettingItem} item @returns {any} */
@@ -459,7 +460,7 @@
       // the UI language: 「界面和提示的语言」 when set, else the system's; the tray and the other windows use the same
       const tables = (window.airvibe.i18n && window.airvibe.i18n.tables) || (await window.airvibe.strings()) || {};
       const ui = window.airvibeI18n.uiLang(s.values, { explicit: s.explicit, system: boot.system });
-      I = window.airvibeI18n.makeT(tables, ui);
+      I = window.airvibeI18n.makeT(tables, ui, { mac });
       document.title = I('settings.ui.title'); $('title').textContent = I('settings.ui.title'); $('where').textContent = I('settings.ui.where');
       $('search').placeholder = I('settings.ui.search'); $('empty').textContent = I('settings.ui.none');
       render(s.schema, s.values);

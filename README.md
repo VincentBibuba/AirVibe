@@ -25,9 +25,28 @@ DSH (DeepSeek Harness), on Windows and macOS:
 **Two manuals.** [For users](docs/en/user-guide.md): the overlay and the settings window, no commands.
 [For agents](AGENT_GUIDE.md): what your AI agent reads to check, tune, fix or change AirVibe for you.
 
-## Install
+## Download for Windows
 
-From the source:
+**[AirVibe-Setup-0.1.0.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.0/AirVibe-Setup-0.1.0.exe)** (115 MB, Windows 10/11, 64-bit; [all releases](https://github.com/VincentBibuba/AirVibe/releases)). It is free and needs no
+administrator rights, Git or Node.js. The first start asks a few questions and downloads Python, the speech model and
+the packages they need (about 0.6 GB on the disk).
+
+**The file is not signed**, because a certificate costs money every year. So Windows warns about it: a blue window says
+"Windows protected your PC" and names an unknown publisher. Click **More info**, then **Run anyway**. The browser may
+warn before that, that the file is not commonly downloaded: keep it (Edge: **...** > **Keep** > **Show more** > **Keep
+anyway**). If Smart App Control is on (some
+Windows 11 PCs), Windows can block the file with no way to continue: install from the source instead.
+
+To check that you have the file published here, run this in PowerShell in the download folder and compare:
+
+```powershell
+Get-FileHash .\AirVibe-Setup-0.1.0.exe
+# SHA-256: bbac1f1b93a0ce44084bb89e91f7638da09434ce55c5703830f306fd379ba5dc
+```
+
+What the pages ask, and installing without a window: [setup](docs/en/setup.md).
+
+## Install from the source
 
 **Windows 10/11** (PowerShell; [Git](https://git-scm.com/download/win) needed, and
 [Node.js](https://nodejs.org/) 18+ for the overlay app):
@@ -43,8 +62,8 @@ fits your GPU, asks once which keys you want to hold, wires the first coding age
 app and ends with a check. No administrator rights are needed. Then double-click the **AirVibe** shortcut in that folder
 (AirVibe.cmd does the same with a short console window).
 
-**macOS (preview, not tested on a real Mac yet)**: the same clone, then `bash install.sh --yes`, double-click
-**AirVibe.command** and allow the app under Accessibility ([macOS](docs/en/macos.md)).
+**macOS (preview, run on one real Mac so far)**: install Node.js 18+, the same clone, then `bash install.sh --yes`,
+double-click **AirVibe.command** and allow the app under Accessibility ([macOS](docs/en/macos.md)).
 
 Options, mirrors for mainland China, updating and removing: [setup](docs/en/setup.md).
 
@@ -135,7 +154,7 @@ overlay app's Electron. The data folder takes about 0.6 GB. A GPU engine, if you
 | Engine, agents, `airvibe doctor`, `airvibe selftest` | yes | yes (CI, Apple Silicon) | yes (CI) |
 | Microphone | yes | yes (untested on a real Mac) | yes (with libportaudio2) |
 | Hold-to-talk and dictation keys, typing into windows | yes | yes, with the Accessibility permission (untested on a real Mac) | no |
-| Overlay app | yes | yes (from the source; untested on a real Mac) | runs, untested |
+| Overlay app | yes | yes (from the source) | runs, untested |
 | Screen context (text around the cursor, screenshots) | yes | no (needs Screen Recording) | no |
 | Speech model | NVIDIA GPU or CPU | CPU | NVIDIA GPU or CPU |
 

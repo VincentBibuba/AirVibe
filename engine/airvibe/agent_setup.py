@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import t3_driver
+from .childenv import how_to_set
 from .config import DRIVERS
 
 AGENTS = ("claude", "codex", "gemini", "antigravity", "dsh", "orca", "t3code")
@@ -60,7 +61,7 @@ INFO = {
                        "npm install -g @openai/codex @agentclientprotocol/codex-acp", "codex login",
                        ["A free ChatGPT account works with lower limits; `codex-acp` is the adapter AirVibe talks to."]),
     "gemini": AgentInfo("gemini", "Gemini CLI", ("gemini",), "npm install -g @google/gemini-cli",
-                        "setx GEMINI_API_KEY <key>  (a free key from https://aistudio.google.com/apikey; then open "
+                        f"{how_to_set('GEMINI_API_KEY')}  (a free key from https://aistudio.google.com/apikey; then open "
                         "a new terminal)",
                         [("Since 2026-06-18 Gemini CLI no longer serves the free 'Sign in with Google' tier: use a "
                          "Gemini API key (free: 250 requests a day, Flash models) or Antigravity CLI (--agent "

@@ -22,7 +22,7 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 cd engine
 [[ -x .venv/bin/python ]] || uv venv --python 3.12
-uv pip install --python .venv/bin/python -e ".[llm,api,cpu,audio]" faster-whisper huggingface_hub pytest pytest-asyncio ruff
+uv pip install --python .venv/bin/python -e ".[llm,api,cpu,audio]" huggingface_hub pytest pytest-asyncio ruff
 .venv/bin/python -m pytest -q
 # a CPU speech model (airvibe.models picks by CPU threads; macOS has no CUDA). Linux with an NVIDIA GPU: install a
 # CUDA PyTorch and ".[qwen]" yourself, then `.venv/bin/airvibe setup --stt auto --download`.

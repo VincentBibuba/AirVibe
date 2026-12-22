@@ -81,3 +81,18 @@ def test_mac_key_choices_and_clashes():
     sources = keyadvice.mac_input_sources(run=lambda *a, **k: type("R", (), {"stdout": '"KeyboardLayout Name" = ABC;\n'
                                                                              '"Input Mode" = "com.apple.inputmethod.SCIM.ITABC";'})())
     assert sources == ["00000804"]
+
+
+def test_devices_lists_the_inputs_off_windows(monkeypatch, capsys):
+    """`airvibe devices` asked Windows' audio package on every system and ended in a traceback on a Mac."""
+    import sys
+    import types
+
+    from airvibe import cli
+
+    found = [{"name": "iMac Speakers", "default_samplerate": 48000.0, "max_input_channels": 0},
+             {"name": "iMac Microphone", "default_samplerate": 48000.0, "max_input_channels": 1}]
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setitem(sys.modules, "sounddevice", types.SimpleNamespace(query_devices=lambda: found))
+    cli.cmd_devices(None)
+    assert capsys.readouterr().out.split("\n") == ["[mic]", "    1  iMac Microphone  (48000 Hz, 1 ch)", ""]

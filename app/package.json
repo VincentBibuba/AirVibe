@@ -11,6 +11,7 @@
     "dist:mac": "electron-builder --mac dmg zip --arm64 --publish never",
     "dist:win": "electron-builder --win nsis --x64 --publish never"
   },
+  "author": "AirVibe contributors",
   "license": "Apache-2.0",
   "devDependencies": {
     "@types/node": "22.20.7",
@@ -50,6 +51,10 @@
       {
         "from": "build/vendor/uv",
         "to": "uv"
+      },
+      {
+        "from": "build/vendor/licenses",
+        "to": "licenses"
       }
     ],
     "win": {
@@ -61,7 +66,12 @@
           ]
         }
       ],
-      "icon": "src/icons/app.png"
+      "icon": "src/icons/app.png",
+      "files": [
+        "src/**/*",
+        "package.json",
+        "!node_modules/{uiohook-napi,node-gyp-build}{,/**/*}"
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -71,6 +81,7 @@
       "createStartMenuShortcut": true,
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false,
+      "packElevateHelper": false,
       "multiLanguageInstaller": true,
       "installerLanguages": [
         "en_US",
@@ -92,7 +103,9 @@
         "dmg",
         "zip"
       ],
-      "identity": null,
+      "icon": "src/icons/app.png",
+      "identity": "-",
+      "hardenedRuntime": false,
       "extendInfo": {
         "NSMicrophoneUsageDescription": "AirVibe listens while you hold the talk key and turns your speech into text on this Mac.",
         "LSUIElement": true

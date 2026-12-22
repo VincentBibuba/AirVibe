@@ -77,7 +77,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .row.wide { grid-template-columns: 1fr; gap: 8px; }
 .row.wide .ctl { justify-content: stretch; }
 .langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 14px; width: 100%; }
-.langs .lang { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; cursor: pointer; }
+/* a label is as tall as its row: the height a neighbour's note adds goes below the name, not around the box */
+.langs .lang { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; align-content: flex-start; cursor: pointer; }
 .langs input[type=checkbox] { appearance: auto; width: 14px; height: 14px; border-radius: 3px; background: none; accent-color: var(--accent);
                               align-self: center; }
 .langs input[type=checkbox]::after { content: none; }

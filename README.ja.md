@@ -25,9 +25,27 @@
 **説明書は 2 つ。** [利用者向け](docs/ja/user-guide.md)：オーバーレイと設定画面の使い方。コマンドは不要です。
 [エージェント向け](AGENT_GUIDE.md)：AI エージェントがこれを読んで、AirVibe の確認・調整・修理・改造をあなたの代わりに行います。
 
-## インストール
+## Windows 版のダウンロード
 
-ソースからインストールします：
+**[AirVibe-Setup-0.1.0.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.0/AirVibe-Setup-0.1.0.exe)**（115 MB、Windows 10/11 64 ビット。[すべてのリリース](https://github.com/VincentBibuba/AirVibe/releases)）。無料で、管理者権限も、Git や
+Node.js の準備も要りません。初回起動でいくつか質問があり、そのあと Python、音声モデル、必要なパッケージ（ディスク上で約 0.6 GB）をダウンロードします。
+
+**このファイルには署名がありません。** 証明書に毎年お金がかかるためです。そのため Windows が警告を出します。青い画面に
+「Windows によって PC が保護されました」と表示され、発行元は不明になります。**詳細情報**、**実行** の順にクリックしてください。その前に
+ブラウザーが「一般的にダウンロードされていません」と警告することもあるので、保存を選びます
+（Edge：**…** > **保存** > **詳細表示** > **保持する**）。スマート アプリ コントロールがオンの
+Windows 11 では、続ける手段がないままブロックされることがあります。その場合はソースからインストールしてください。
+
+ここで公開したファイルかどうかは、ダウンロードしたフォルダーの PowerShell で次を実行し、値を比べると確認できます：
+
+```powershell
+Get-FileHash .\AirVibe-Setup-0.1.0.exe
+# SHA-256: bbac1f1b93a0ce44084bb89e91f7638da09434ce55c5703830f306fd379ba5dc
+```
+
+各画面の内容と、画面を出さないインストール：[インストール](docs/ja/setup.md)。
+
+## ソースからインストール
 
 **Windows 10/11**（PowerShell。[Git](https://git-scm.com/download/win) が必要で、オーバーレイのアプリには
 [Node.js](https://nodejs.org/) 18 以上も必要です）：
@@ -42,8 +60,8 @@ PC を調べ、[uv](https://docs.astral.sh/uv/) で Python、エンジン、GPU 
 最初のコーディングエージェントにつなぎ、オーバーレイのアプリを入れて、最後に動作を確認します。管理者権限は要りません。終わったら
 フォルダー内の **AirVibe** ショートカットをダブルクリックします（AirVibe.cmd でも起動できますが、コンソールが一瞬表示されます）。
 
-**macOS（プレビュー版、実機では未テスト）**：同じようにクローンして `bash install.sh --yes` を実行し、**AirVibe.command** を
-ダブルクリックして、アクセシビリティでこのアプリを許可します（[macOS](docs/ja/macos.md)）。
+**macOS（プレビュー版、実機で動かしたのはまだ 1 台）**：Node.js 18 以上を入れ、同じようにクローンして `bash install.sh --yes` を
+実行し、**AirVibe.command** をダブルクリックして、アクセシビリティでこのアプリを許可します（[macOS](docs/ja/macos.md)）。
 
 オプション、中国本土向けのミラー、更新と削除：[インストール](docs/ja/setup.md)。
 
@@ -130,7 +148,7 @@ Install AirVibe https://github.com/VincentBibuba/AirVibe
 | エンジン、エージェント、`airvibe doctor`、`airvibe selftest` | 対応 | 対応（CI、Apple シリコン） | 対応（CI） |
 | マイク | 対応 | 対応（実機の Mac では未確認） | 対応（libportaudio2 が必要） |
 | 押して話すキー・音声入力キー、ウィンドウへの入力 | 対応 | アクセシビリティの許可で対応（実機の Mac では未確認） | 非対応 |
-| オーバーレイアプリ | 対応 | 対応（ソースから。実機の Mac では未確認） | 動くが未確認 |
+| オーバーレイアプリ | 対応 | 対応（ソースから） | 動くが未確認 |
 | 画面のコンテキスト（カーソル付近の文字、スクリーンショット） | 対応 | 非対応（画面収録が必要） | 非対応 |
 | 音声モデル | NVIDIA GPU または CPU | CPU | NVIDIA GPU または CPU |
 

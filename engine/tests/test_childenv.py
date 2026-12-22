@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from airvibe.childenv import child_env, inherited
+from airvibe.childenv import child_env, how_to_set, inherited
 
 SESSION = {  # what a shell inside a Claude Code chat in Orca carries
     "ORCA_AGENT_SESSION_ID": "465e91bd", "ORCA_TERMINAL_HANDLE": "term_1", "ORCA_CLI_COMMAND": "orca.exe",
@@ -130,3 +130,11 @@ def test_the_app_uses_the_same_rule():
                        input=json.dumps({**SESSION, **SETTINGS}))
     assert p.returncode == 0, p.stderr
     assert json.loads(p.stdout) == child_env({**SESSION, **SETTINGS})
+
+
+@pytest.mark.parametrize(("platform", "line"), [
+    ("win32", "setx GEMINI_API_KEY <key>"), ("darwin", "echo 'export GEMINI_API_KEY=<key>' >> ~/.zshrc"),
+    ("linux", "echo 'export GEMINI_API_KEY=<key>' >> ~/.profile")])
+def test_setting_a_variable_for_good_is_told_as_this_system_does_it(monkeypatch, platform, line):
+    monkeypatch.setattr(sys, "platform", platform)
+    assert how_to_set("GEMINI_API_KEY") == line

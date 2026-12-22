@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from . import agent_setup
+from .childenv import how_to_set
 from .config import Config, open_local
 
 OK, WARN, FAIL = "ok", "warn", "fail"
@@ -52,7 +53,7 @@ def check_platform() -> Check:
     if sys.platform == "darwin":
         return Check("Platform", WARN, "macOS: the keys, dictation (pasted into the app in front) and the overlay work "
                      "through the app with the Accessibility permission; screen context and rewriting a selection "
-                     "do not; none of it was tried on a real Mac yet",
+                     "do not; the microphone, real keys and the paste were never tried on a real Mac yet",
                      "See docs/en/macos.md (what works, what to allow, what is untested).")
     return Check("Platform", WARN, f"{sys.platform}: the engine, the microphone (with libportaudio2) and speech "
                  "recognition work; hotkeys, typing into windows and screen context are Windows-only for now",
@@ -116,7 +117,7 @@ def check_packages(cfg: Config) -> list[Check]:
         need += ["sounddevice"]  # the microphone and the voice (airvibe.audio.mic)
     missing = [p for p in need if not _has(p)]
     out.append(Check("Packages", FAIL if missing else OK, ("missing: " + ", ".join(missing)) if missing else "core",
-                     "Re-run the installer (setup.ps1)." if missing else ""))
+                     f"Run {'install.ps1' if sys.platform == 'win32' else 'install.sh'} again." if missing else ""))
     providers = {t.provider for ts in cfg.roles.values() for t in ts}
     sdk = [p for p, mod in (("anthropic", "anthropic"), ("openai", "openai")) if
            any(pr == p or (p == "openai" and pr not in ("anthropic", "claude_code")) for pr in providers) and not _has(mod)]
@@ -396,7 +397,7 @@ def check_fast_model(cfg: Config) -> Check:
     env = t.api_key_env or (PRESETS.get(t.provider) or (None, None, None))[2]
     if env and not os.environ.get(env):
         return Check("Clean-up model", FAIL, f"{t.provider} {t.model}: {env} is not set",
-                     f"Set {env} (setx {env} ... then open a new terminal).")
+                     f"Set {env} ({how_to_set(env)}, then open a new terminal).")
     return Check("Clean-up model", OK, f"{t.provider} {t.model}")
 
 

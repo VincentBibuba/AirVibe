@@ -1,11 +1,9 @@
 # Installing AirVibe: instructions for an AI agent
 
 You are an AI coding agent (Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI or another) and the user
-asked you to install AirVibe from `https://github.com/VincentBibuba/AirVibe`. **Today, use steps 1 to 9**: the way from
-source (a clone), on every system. The repository has no release yet; once it has one, on Windows and macOS use
-**the installer** instead ([below](#the-quick-way-the-installer)): the same program people double-click, run
-silently. To see whether a release exists: `gh release list -R VincentBibuba/AirVibe`, or
-`https://api.github.com/repos/VincentBibuba/AirVibe/releases/latest` answers 404 when there is none. Each step has a command, a check, and what to do if the check fails. Commands are given for Windows (PowerShell)
+asked you to install AirVibe from `https://github.com/VincentBibuba/AirVibe`. **On Windows, use the
+installer** ([below](#the-quick-way-the-installer)): the same program people double-click, run silently. On macOS and
+Linux use steps 1 to 9: the way from source (a clone); the releases hold no macOS app yet. Each step has a command, a check, and what to do if the check fails. Commands are given for Windows (PowerShell)
 and for macOS / Linux (a POSIX shell).
 
 AirVibe is a local voice layer for coding agents: speech recognition on the user's own machine, dictation
@@ -40,8 +38,9 @@ docs are under `docs/en/`, `docs/zh-CN/` and `docs/ja/`).
 1. **Ask the user in one message** the five questions of step 4 (languages, agent, project folder, keys, data
    folder), each with its default, plus mainland China when it applies. Skip the dry run: the installer checks
    the machine itself.
-2. **Download the latest installer** from the repository's releases (none is published yet: if there is none,
-   stop here and use steps 1 to 9):
+2. **Download the latest installer** from the repository's releases (if `$asset` or `$url` comes out empty, there is
+   none for this system: stop here and use steps 1 to 9). It is not signed; the release page names its SHA-256
+   (`Get-FileHash $exe`):
 
    ```powershell
    $rel = Invoke-RestMethod https://api.github.com/repos/VincentBibuba/AirVibe/releases/latest
@@ -371,18 +370,19 @@ Do not start the app or press the keys yourself; the user does that.
 
 ## macOS today
 
-The macOS version is a preview and has not been tested on a real Mac yet.
+The macOS version is a preview: it was run on one real Mac so far (iMac M1, 8 GB, macOS 14.5), without the microphone,
+real keys and pasting.
 
 | Works | Not on macOS |
 |---|---|
-| The engine, agents, `airvibe doctor`, `airvibe selftest` (CI on Apple Silicon) | Screen context: the text around the cursor, screenshots, a screen area (it needs the Screen Recording permission) |
+| The engine, agents, `airvibe doctor`, `airvibe selftest` | Screen context: the text around the cursor, screenshots, a screen area (it needs the Screen Recording permission) |
 | Speech recognition on the CPU (SenseVoice or Fun-ASR-Nano as ONNX; no CUDA) | Rewriting a selected text by voice |
 | Hold-to-talk and dictation keys, through the app (uiohook) once the user allows it under Accessibility | |
 | Typing dictated text: pasted with Cmd+V, the clipboard put back afterwards; without the permission the text waits on the clipboard | |
-| The overlay app from the clone (`AirVibe.command`, Node.js 18+) or the unsigned .dmg built in CI | |
+| The overlay app from the clone (`AirVibe.command`, Node.js 18+) or the .dmg built in CI (not signed with an Apple certificate) | |
 
-**Never tried on a real Mac** (CI runners have no keyboard, microphone or person): recording from a real
-microphone, the key hook with real keys, and pasting into another app. Tell the user so, and ask them to report
+**Never tried on a real Mac**: recording from a real microphone, the key hook with real keys, and pasting into
+another app (what was seen running: `docs/<lang>/macos.md`). Tell the user so, and ask them to report
 what `airvibe doctor` prints if one of them does not work.
 
 After the install on a Mac, tell the user, in their language:
@@ -392,7 +392,7 @@ After the install on a Mac, tell the user, in their language:
 2. When the notice appears, click **Open System Settings** and switch on **Electron** (or **AirVibe** for the
    .dmg) under Privacy & Security > Accessibility; allow the microphone when asked.
 3. Keys: Right Option talks, Right Command dictates (`--keys keyboard`), unless they chose otherwise.
-4. The .dmg is unsigned: right-click > Open (macOS 14 and older), or Privacy & Security > Open Anyway (15 and
+4. The .dmg is not signed with an Apple certificate: right-click > Open (macOS 14 and older), or Privacy & Security > Open Anyway (15 and
    newer). Details: `docs/<lang>/macos.md`.
 
 Do not open System Settings or press anything for them. Linux has the engine and the microphone (with

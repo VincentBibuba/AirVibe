@@ -69,6 +69,7 @@ def test_setup_writes_the_choice_and_says_what_clashes(tmp_path):
 
 def test_doctor_reports_key_clashes_tools_and_taken_shortcuts(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor, "_has", lambda package: True)  # the key hook's package is not on every test machine
+    monkeypatch.setattr(doctor.sys, "platform", "win32")  # these are Windows' clashes; a Mac's are in test_mac_keys.py
     env = KeyEnv(["00000804"], True, ["Typeless (Right Alt by default)"], ["Ctrl+Alt+O"])
     checks = doctor.check_hotkeys(Config(data_dir=tmp_path, vibe={"ptt_key": "shift_r", "dictate_key": "ctrl_r", "shot_key": "f12"}), env)
     text = "\n".join(f"{c.status} {c.name}: {c.detail} | {c.fix}" for c in checks)

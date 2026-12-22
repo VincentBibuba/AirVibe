@@ -8,6 +8,8 @@
 //   input method of the app in front does not matter (a paste bypasses it) and CJK text arrives whole.
 // No Electron in here: main.js passes the hook, the clipboard and a sleep, the tests pass fakes.
 'use strict';
+const { execFile } = require('child_process');
+const os = require('os');
 
 // uiohook key codes -> the engine's key names (pynput's, as in [vibe] ptt_key)
 const NAMES = {
@@ -74,4 +76,56 @@ async function pasteText({ clipboard, hook, sleep }, text) {
 // System Settings > Privacy & Security > Accessibility (opened, never clicked)
 const ACCESSIBILITY_URL = 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility';
 
-module.exports = { keyName, makeForwarder, startKeys, pasteText, ACCESSIBILITY_URL, KEY_V, KEY_META, KEY_ENTER };
+// ---- what the user's own terminal sets ---------------------------------------------------------------------------
+// An app opened from Finder, the Dock or at login gets launchd's environment: PATH is /usr/bin:/bin:/usr/sbin:/sbin and
+// nothing of ~/.zshrc is there. The engine it starts then finds none of claude, codex, node or orca (~/.local/bin,
+// Homebrew, nvm) and no GEMINI_API_KEY. The login shell is asked once, as editors do, for PATH, API keys and
+// proxies only; when it does not answer in time, the usual folders are added to PATH. An app started from a terminal
+// keeps what it was given.
+const MARK = '__AIRVIBE_ENV__';
+const WANTED = /^(PATH|[A-Z0-9_]+_(API_KEY|BASE_URL)|CLAUDE_CODE_OAUTH_TOKEN|(https?|all|no)_proxy)$/i;
+const SYSTEM = new Set(['/usr/bin', '/bin', '/usr/sbin', '/sbin']);
+
+/** @param {string | undefined} p */
+const split = (p) => String(p || '').split(':').filter(Boolean);
+/** only launchd's own folders: nobody's shell set this PATH @param {string | undefined} p */
+const isBare = (p) => split(p).every((d) => SYSTEM.has(d));
+/** @param {string} home */
+const usual = (home) => ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin', `${home}/.local/bin`];
+
+// the wanted NAME=value lines between the two marks; the shell's start-up files may print anything around them
+/** @param {string} out @returns {Record<string, string>} */
+function parseEnv(out) {
+  const parts = String(out || '').split(MARK);
+  if (parts.length !== 3) return {};
+  return Object.fromEntries(parts[1].split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)])
+    .filter(([name, value]) => WANTED.test(name) && value));
+}
+
+/** @param {string} shell @param {number} [timeoutMs] @returns {Promise<Record<string, string>>} {} when it gave none */
+function askShell(shell, timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    // -i: nvm and others are set up in .zshrc, which only an interactive shell reads
+    const p = execFile(shell, ['-ilc', `echo ${MARK}; /usr/bin/env; echo ${MARK}`], (_e, out) => done(parseEnv(out)));
+    // not execFile's own timeout: it waits for a grandchild that keeps the output open
+    const timer = setTimeout(() => { p.kill('SIGKILL'); done({}); }, timeoutMs);
+    /** @param {Record<string, string>} v */
+    function done(v) { clearTimeout(timer); resolve(v); }
+    p.stdin?.end();
+  });
+}
+
+/**
+ * What to add to `env` so that the engine and the setup see what a terminal shows; {} when a terminal started the app.
+ * @param {{ env?: NodeJS.ProcessEnv, home?: string, ask?: (shell: string) => Promise<Record<string, string>> }} [o]
+ * @returns {Promise<Record<string, string>>}
+ */
+async function terminalEnv({ env = process.env, home = os.homedir(), ask = askShell } = {}) {
+  if (!isBare(env.PATH)) return {};
+  const own = await ask(env.SHELL || os.userInfo().shell || '/bin/zsh');
+  const unset = Object.fromEntries(Object.entries(own).filter(([name]) => !env[name]));
+  return { ...unset, PATH: [...new Set([...split(own.PATH), ...usual(home), ...split(env.PATH)])].join(':') };
+}
+
+module.exports = { keyName, makeForwarder, startKeys, pasteText, ACCESSIBILITY_URL, KEY_V, KEY_META, KEY_ENTER,
+  terminalEnv, askShell, parseEnv };

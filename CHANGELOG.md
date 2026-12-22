@@ -1,9 +1,10 @@
 # Changelog
 
-AirVibe has no releases yet; `main` is the only version. Notable changes are listed here from the first release
-on, newest first, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Notable changes of AirVibe, newest first, in the form of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.1.0
+
+The first release: a setup program for Windows 10/11. It is not signed; there is no macOS app in it.
 
 - First public preview: local speech recognition (Qwen3-ASR, Fun-ASR-Nano, SenseVoice, Whisper) picked by the
   computer, dictation into any window, voice commands to Claude Code, Codex, Gemini CLI, Antigravity, Orca and

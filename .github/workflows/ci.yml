@@ -34,7 +34,7 @@ jobs:
       - name: Install (CPU only; Windows audio and GPU packages are skipped on Linux)
         run: |
           uv venv --python 3.12
-          uv pip install -e ".[llm,api,cpu]" faster-whisper huggingface_hub pytest pytest-asyncio ruff
+          uv pip install -e ".[llm,api,cpu]" huggingface_hub pytest pytest-asyncio ruff
       - name: Lint
         run: .venv/bin/ruff check airvibe tests
       - name: Test (Windows-only parts skip themselves)

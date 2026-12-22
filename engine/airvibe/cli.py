@@ -11,7 +11,10 @@ from .config import DEFAULT_PORT, ConfigFileError, load_config
 
 
 def cmd_devices(_args) -> None:
-    from .audio.capture import list_devices
+    if sys.platform == "win32":
+        from .audio.capture import list_devices
+    else:
+        from .audio.mic import list_devices
 
     devs = list_devices()
     for kind, items in devs.items():

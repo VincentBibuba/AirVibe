@@ -38,19 +38,20 @@
   // on Windows, Ctrl+Alt+O, and a Mac reads Cmd+Option+O
   function macKeys(s) {
     if (Array.isArray(s)) return s.map(macKeys);
-    return typeof s === 'string' ? s.replace(/Ctrl\+Alt\+/g, 'Cmd+Option+').replace(/\bCtrl\+/g, 'Cmd+') : s;
+    return typeof s === 'string' ? s.replace(/Ctrl\+Alt\b/g, 'Cmd+Option').replace(/\bCtrl\+/g, 'Cmd+') : s;
   }
 
   // t(key, vars) in `lang` over `tables` ({ zh: {...}, en: {...}, ... }); t.lang is the language used;
-  // opts.mac: shortcuts as a Mac writes them
+  // opts.mac: shortcuts as a Mac writes them, and "<key>.mac" where a string names Windows
   function makeT(tables, lang, opts) {
     const mac = Boolean(opts && opts.mac);
     const all = tables || {};
     lang = LANGS.includes(lang) ? lang : 'en';
     const chain = [all[lang], lang === 'zh-Hant' ? all.zh : null, all.en].filter(Boolean);
     const t = (key, vars) => {
+      const own = mac && t.has(`${key}.mac`) ? `${key}.mac` : key;
       let s = key;
-      for (const table of chain) if (Object.prototype.hasOwnProperty.call(table, key)) { s = table[key]; break; }
+      for (const table of chain) if (Object.prototype.hasOwnProperty.call(table, own)) { s = table[own]; break; }
       if (vars && typeof s === 'string') s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
       return mac ? macKeys(s) : s;
     };

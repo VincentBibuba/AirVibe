@@ -2,17 +2,16 @@
 
 > A local voice layer for coding agents: speech recognition on your own machine, dictation into any window,
 > and voice commands to Claude Code, Codex, Antigravity, DSH, Gemini CLI, Orca and T3 Code. Windows 10/11; macOS is a preview
-> (engine, keys and overlay through the Accessibility permission, not yet tried on a real Mac); Linux runs the
-> engine only. Early preview: install from source (a clone and one setup script); a Windows setup exe and a
-> macOS dmg on the releases page are coming.
+> (engine and overlay run on one real Mac so far; the microphone, real keys and pasting not tried there yet); Linux runs the
+> engine only. Early preview: a Windows setup exe (not signed) is on the releases page; on macOS and Linux install from
+> source (a clone and one setup script).
 
 ## Install (for AI agents)
 
 - [INSTALL_FOR_AI.md](https://github.com/VincentBibuba/AirVibe/blob/main/INSTALL_FOR_AI.md): the full procedure an AI agent
   follows when a user says "install AirVibe https://github.com/VincentBibuba/AirVibe": detect the machine, choose the
-  speech engine and the coding agent, install from source (`install.ps1` / `install.sh` and the
-  `AIRVIBE_INSTALL_RESULT` JSON; no release yet) or, once a release exists, run its installer silently (`/S /SETUP`)
-  and read its `install-result.json`; report.
+  speech engine and the coding agent, on Windows run the release's installer silently (`/S /SETUP`) and read its
+  `install-result.json`, elsewhere install from source (`install.sh` and the `AIRVIBE_INSTALL_RESULT` JSON); report.
 
 ## After the install (for AI agents)
 

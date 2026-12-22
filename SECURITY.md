@@ -20,4 +20,4 @@ vulnerability reporting for this repository: Security > Report a vulnerability
 
 ## Supported versions
 
-There are no releases yet: only the latest `main` gets fixes.
+The latest release and the latest `main` get fixes; older releases do not.

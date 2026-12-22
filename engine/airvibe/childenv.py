@@ -13,6 +13,7 @@ cloud the CLI uses, a long-lived login token); they are kept.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Mapping
 
 STRIP_PREFIXES = ("ORCA_", "CLAUDE_CODE_")
@@ -24,6 +25,13 @@ KEEP = frozenset({
     "CLAUDE_CODE_USE_FOUNDRY",
     "CLAUDE_CODE_OAUTH_TOKEN",
 })
+
+
+def how_to_set(name: str, value: str = "<key>") -> str:
+    """The one line that sets a variable for the user for good, as this system does it."""
+    if sys.platform == "win32":
+        return f"setx {name} {value}"
+    return f"echo 'export {name}={value}' >> {'~/.zshrc' if sys.platform == 'darwin' else '~/.profile'}"
 
 
 def inherited(name: str) -> bool:

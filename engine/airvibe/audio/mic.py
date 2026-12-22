@@ -38,6 +38,14 @@ def default_mic() -> Mic:
     return Mic(str(d["name"]), int(d["default_samplerate"]), int(d["max_input_channels"]), d.get("index"))
 
 
+def list_devices() -> dict[str, list[Mic]]:
+    """macOS and Linux: every input device, as ``airvibe devices`` prints them (Windows: airvibe.audio.capture)."""
+    import sounddevice as sd
+
+    return {"mic": [Mic(str(d["name"]), int(d["default_samplerate"]), int(d["max_input_channels"]), i)
+                    for i, d in enumerate(sd.query_devices()) if int(d["max_input_channels"]) > 0]}
+
+
 class MicStream:
     """An open input stream on ``mic``: ``read(frames)`` blocks and returns mono float32 at ``mic.samplerate``."""
 

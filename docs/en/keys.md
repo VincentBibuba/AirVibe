@@ -24,7 +24,8 @@ airvibe doctor                 # what your keys clash with, one fix each
 
 ## macOS
 
-The macOS version is a preview and has not been tested on a real Mac yet.
+The macOS version is a preview: it was run on one real Mac so far (iMac M1, 8 GB, macOS 14.5), without the microphone,
+real keys and pasting ([macOS](macos.md)).
 
 | `--keys` | Talk | Dictate | For |
 |---|---|---|---|

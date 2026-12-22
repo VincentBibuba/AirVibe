@@ -39,7 +39,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from . import worktrees
-from .childenv import child_env
+from .childenv import child_env, how_to_set
 
 log = logging.getLogger(__name__)
 PROTOCOL_VERSION = 1
@@ -67,8 +67,8 @@ ACP_SPOKEN = {
 # The one-time sign-in the user does in a terminal (AirVibe never starts it)
 LOGIN_HINT = {
     # the free "Login with Google" tier ended on 2026-06-18: a key from AI Studio is the free way now
-    "gemini": "set GEMINI_API_KEY for your user (a free key from https://aistudio.google.com/apikey: `setx "
-              "GEMINI_API_KEY <key>`), then restart AirVibe; a paid Google plan signs in with `gemini` in a terminal",
+    "gemini": "set GEMINI_API_KEY for your user (a free key from https://aistudio.google.com/apikey: "
+              f"`{how_to_set('GEMINI_API_KEY')}`), then restart AirVibe; a paid Google plan signs in with `gemini` in a terminal",
     "antigravity": "run `agy` in a terminal once and sign in with Google",
     "codex": "run `codex login` in a terminal once and sign in with ChatGPT",
     "t3code": "sign in to Codex or Claude Code once (T3 Code runs the agent you signed in to)",

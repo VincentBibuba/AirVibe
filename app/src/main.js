@@ -727,6 +727,7 @@ const needsSetup = () => process.env.AIRVIBE_SETUP === '1' ||
   (app.isPackaged && !process.env.AIRVIBE_ENGINE && runtime.state(DATA_DIR, RUNTIME) === 'missing');
 
 app.whenReady().then(async () => {
+  if (mac) Object.assign(process.env, await mac.terminalEnv());  // before the setup and the engine look for the agents
   if (HEADLESS) { headlessSetup(); return; }
   SYSTEM_LOCALE = (app.getPreferredSystemLanguages && app.getPreferredSystemLanguages()[0]) || app.getLocale() || '';
   trayText.system(SYSTEM_LOCALE);  // the UI language until the engine's settings are read
@@ -795,8 +796,11 @@ async function askAccessibility() {
   if (macAsked) return;
   macAsked = true;
   const t = trayText.t;
-  const r = await dialog.showMessageBox({ type: 'info', title: t('mac.accessTitle'), message: t('mac.accessTitle'),
-    detail: t('mac.accessBody'), buttons: [t('mac.accessOpen'), t('mac.accessLater')], defaultId: 0, cancelId: 1 });
+  /** @type {import('electron').MessageBoxOptions} */
+  const box = { type: 'info', title: t('mac.accessTitle'), message: t('mac.accessTitle'),
+    detail: t('mac.accessBody'), buttons: [t('mac.accessOpen'), t('mac.accessLater')], defaultId: 0, cancelId: 1 };
+  // on the overlay: without a window macOS runs the notice modally, and the whole app stands still until it is answered
+  const r = await (overlay && !overlay.isDestroyed() ? dialog.showMessageBox(overlay, box) : dialog.showMessageBox(box));
   if (r.response === 0) shell.openExternal(mac.ACCESSIBILITY_URL);
   const wait = setInterval(() => { if (macTrusted()) { clearInterval(wait); startMacKeys(); } }, 2000);
 }
