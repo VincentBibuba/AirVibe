@@ -36,9 +36,12 @@
     <section id="vibe" class="vibe" hidden>
       <div class="vhead"><span class="label">VIBE</span><span id="vState" class="vstate"></span><span id="vDir" class="vdir"></span></div>
       <div id="vBoard" class="vboard"></div>
-      <div id="vUser" class="vuser"></div>
-      <div id="vTools" class="vtools"></div>
-      <div id="vText" class="vtext"></div>
+      <!-- the last command (or a session's report), the steps and the reply: this part gives way when the overlay is full -->
+      <div id="vFeed" class="vfeed">
+        <div id="vUser" class="vuser"></div>
+        <div id="vTools" class="vtools"></div>
+        <div id="vText" class="vtext"></div>
+      </div>
       <div id="vSession" class="vsession"></div>
       <div id="vShots" class="vshots" hidden><span id="vShotsText"></span><button id="vShotsClear" type="button" aria-label="clear">&#x2715;</button></div>
       <form id="vForm" class="vform"><input id="vInput" type="text" autocomplete="off"><button id="vMic" type="button"></button><button id="vAlways" type="button" aria-pressed="false"></button><button id="vTalk" type="button" aria-pressed="false"></button></form>

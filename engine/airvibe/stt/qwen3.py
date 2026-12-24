@@ -92,6 +92,8 @@ def no_allocator_warmup() -> Iterator[None]:
 
 
 class Qwen3AsrEngine:
+    uses_context = True
+
     def __init__(self, model: str = DEFAULT_MODEL, device: str = "cuda:0", max_new_tokens: int = 256,
                  languages: tuple[str, ...] = SUPPORTED_LANGS) -> None:
         import torch

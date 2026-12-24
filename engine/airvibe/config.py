@@ -5,6 +5,8 @@ Example ``config.toml``::
     ui_lang = "zh"           # the language AirVibe speaks and writes notices in: zh | ja | en
 
     languages = ["zh", "ja", "en"]  # languages you speak and read: speech recognition picks among these
+    preload_stt = true         # load the speech model when the engine starts (false: at the first word)
+    stt_rest_after_min = 30    # nobody spoke for this many minutes: the model leaves memory until the next word (0 = never)
 
     [stt]
     engine = "qwen3_asr_gpu"   # qwen3_asr_gpu (default) | funasr_nano_gpu | whisper; CPU: sense_voice | qwen3_asr | funasr_nano
@@ -86,6 +88,7 @@ from this file. ``base_url`` and ``api_key_env`` may be set per target for custo
 
 from __future__ import annotations
 
+import math
 import os
 import sys
 import tomllib
@@ -163,12 +166,24 @@ class Config:
     stt: SttConfig = field(default_factory=SttConfig)
     roles: dict[str, list[TargetConfig]] = field(default_factory=dict)
     polish_cap_usd: float | None = 1.0  # with API billing: no more polish requests once this run spent this much
-    preload_stt: bool = True  # load the speech model when the engine starts (uses GPU memory while running)
+    preload_stt: bool = True  # load the speech model when the engine starts (off: at the first word)
+    stt_rest_after_min: float = 30  # nobody spoke for this many minutes: the model is let go until the next word (0 = never)
     vibe: dict = field(default_factory=dict)  # [vibe] section: workdir, permission_mode, model (see airvibe.vibe)
     api_port: int = DEFAULT_PORT
     hotkeys: dict = field(default_factory=dict)  # [hotkeys]: the app's global keys (airvibe.settings.HOTKEYS)
     overlay: dict = field(default_factory=dict)  # [overlay]: the click-through keys (airvibe.foreground); its look (airvibe.overlay_look)
 
+
+
+STT_REST_AFTER_MIN = (10, 30, 120, 0)  # the settings window's choices; 0 = never (D107)
+
+
+def stt_rest_after_s(cfg: Config) -> float:
+    """Seconds without speech before the speech model is let go; 0 = never. A value that is no number counts as the
+    default (config.toml is written by hand; any number of minutes works there)."""
+    n = cfg.stt_rest_after_min
+    ok = isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(n) and n >= 0
+    return 60.0 * (n if ok else Config.stt_rest_after_min)
 
 
 # [vibe] driver: who runs the sessions; the first is the default. Any other value (a config written when the product, and

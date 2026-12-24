@@ -74,8 +74,9 @@ def check_models(cfg) -> list[dict]:
 
 
 def check_stt(engine, timeout_s: float = 240) -> list[dict]:
-    """The speech model loads (it does so in the background from the engine's start)."""
-    if engine is None or not hasattr(engine, "get"):
+    """The speech model loads (it does so in the background from the engine's start). With ``preload_stt`` off, or
+    ``AIRVIBE_NO_PRELOAD``, nobody asked for it yet, and the check does not load it either (D107)."""
+    if engine is None or not hasattr(engine, "get") or not getattr(engine, "started", True):
         return []
     try:
         engine.get(timeout=timeout_s)

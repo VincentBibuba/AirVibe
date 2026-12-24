@@ -150,7 +150,7 @@ def test_woken_listener_falls_back_when_nothing_follows(tmp_path, monkeypatch):
         with client.websocket_connect(f"/ws?token={tok}") as ws:
             client.post("/vibe/continuous", headers={"x-airvibe-token": tok}, json={"on": True})
             t0 = time.monotonic()
-            while time.monotonic() - t0 < 1.5:
+            while time.monotonic() - t0 < 30:  # far longer than it takes; a busy machine needed more than 1.5 s
                 ev = ws.receive_json()
                 if ev["type"] == "vibe_state":
                     states.append(ev["state"])

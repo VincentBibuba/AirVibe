@@ -15,7 +15,8 @@ window. (AI agents that work on your computer have their own manual, [AGENT_GUID
    what the agent is doing.
 4. Click into any text box, hold your dictation key, speak, let go: the words are typed there.
 
-On a computer without a graphics card the first command can take up to a minute while the speech model loads.
+On a computer without a graphics card the first command can take up to a minute while the speech model loads. After
+30 minutes without speech the model leaves memory, and the next words load it again (settings: Models and speech).
 
 ## Your keys
 
@@ -67,7 +68,7 @@ The ones people change most:
 | A see-through overlay | Basics › Overlay opacity |
 | Bigger text on the overlay | Basics › Overlay text size |
 | Clicks to pass through the overlay while you work in a program | Basics › Programs that switch click-through on |
-| The agent to ask before every step | Vibe › Permission mode › manual |
+| The agent to stop before every edit and command | Vibe › Permission mode › manual (shows what was refused; with Claude Code you cannot allow it by voice yet) |
 | Another speech engine | Models and speech › Speech engine (the recommended one is marked; restart AirVibe) |
 | A slower or faster voice | Sound › Speaking speed |
 | Everything louder or quieter, or silent | Sound › Master volume, Mute all |

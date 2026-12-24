@@ -369,9 +369,15 @@ def is_oom(e: BaseException) -> bool:
         or "failed to allocate" in text
 
 
-def free_gpu_cache() -> None:
+def free_gpu_cache(idle: bool = False) -> None:
+    """Give back what a model that was dropped held. ``idle``: nothing runs on the GPU in this process. Then the matrix
+    library's scratch memory goes too: 40 MB, one piece per thread that recognised something, but each keeps a block of
+    PyTorch's memory from being freed, 0.6 to 1.2 GB together (measured with Qwen3-ASR-1.7B, D107)."""
     gc.collect()
     if "torch" in sys.modules:
+        if idle:
+            with contextlib.suppress(Exception):
+                sys.modules["torch"]._C._cuda_clearCublasWorkspaces()
         with contextlib.suppress(Exception):
             sys.modules["torch"].cuda.empty_cache()
 

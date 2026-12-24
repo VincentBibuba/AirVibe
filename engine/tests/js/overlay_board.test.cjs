@@ -4,7 +4,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { DONE_MAX, doneMax, limitFinished, makeLimit } = require(path.join(__dirname, '..', '..', '..', 'app', 'src', 'overlay', 'board.js'));
+const { DONE_MAX, doneMax, limitFinished, makeLimit, parseReports } = require(path.join(__dirname, '..', '..', '..', 'app', 'src', 'overlay', 'board.js'));
 
 const active = (a) => a.state === 'working' || a.state === 'asking';
 const when = (a) => a.updated;
@@ -83,5 +83,13 @@ assert.equal(lim.revert(), false);
 assert.equal(lim.configure(2), true);
 assert.equal(makeLimit(undefined).value(), DONE_MAX);
 assert.equal(makeLimit(0).value(), 0);
+
+// what finished sessions tell session 0: the engine's marker is taken apart, anything else is left alone
+const one = '[report from #2] (done) task: Fix the test\nresult: Fixed.\n\nTwo tests pass.';
+assert.deepEqual(parseReports(one), [{ n: 2, ok: true, text: 'Fixed.\n\nTwo tests pass.' }]);
+assert.deepEqual(parseReports(`${one}\n\n[report from #12] (failed) task: Add a page\nresult: `),
+  [{ n: 2, ok: true, text: 'Fixed.\n\nTwo tests pass.' }, { n: 12, ok: false, text: 'Add a page' }]);
+assert.deepEqual(parseReports('[report from #3] something else'), [{ n: 3, ok: true, text: 'something else' }]);
+for (const text of ['Fix the test', '› [report from #2] (done)', '', undefined]) assert.equal(parseReports(text), null);
 
 console.log('overlay board: ok');

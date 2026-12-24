@@ -139,7 +139,8 @@ The speech engine and the language models
 | **Speech engine** | Only the selected one is loaded. Qwen3 / Fun-ASR need PyTorch with CUDA and their package; without them Whisper is used. Choices: Qwen3-ASR (GPU; best on mixed languages) / Fun-ASR-Nano (GPU) / Whisper large-v3-turbo (English, fastest) / Fun-ASR-Nano (CPU) / SenseVoice (CPU, fastest). Takes effect after a restart. |
 | **Speech model** | Usually leave as is: Whisper uses large-v3-turbo, the others their own default. Takes effect after a restart. |
 | **Recognition hotwords** | Names, companies, terms, to recognise them. |
-| **Load the speech model at start** | The first words are faster; uses GPU memory while running. Takes effect after a restart. |
+| **Load the speech model at start** | The first words are faster; it takes memory until it is unloaded (next setting). Takes effect after a restart. |
+| **Unload the speech model after** | When nobody has spoken for this long, the speech model leaves memory (several GB with a GPU model). It loads again as soon as you hold the talk or dictation key; what you say meanwhile is recorded, and recognised once it is ready. Choices: 10 minutes / 30 minutes / 2 hours / Never. |
 | **Fast model: provider** | Cleans up dictation and rewrites a selection; claude_code = your own Claude subscription. Choices: anthropic / claude_code / deepseek / gemini / groq / ollama / openai / openrouter. |
 | **Fast model: name** | e.g. claude-haiku-5-5. |
 | **AI cleanup cost cap (USD)** | With API billing: once dictation cleanup has cost this much since AirVibe started, the words are typed as heard without a model; a restart of AirVibe resets it. |

@@ -175,9 +175,10 @@ async def test_hub_moves_workers_to_the_fallback_near_the_limit(tmp_path):
     assert isinstance(hub.agents[1], AcpAgent) and isinstance(hub.agents[3], AcpAgent)
     await until(lambda ev: len(done(ev, 1)) == 2 and done(ev, 3), events)
     assert done(events, 1)[-1]["result"].startswith("Done: 修一下 README") and done(events, 1)[-1]["backend"] == "gemini"
-    await until(lambda ev: sum(e["type"] == "vibe_report" for e in ev) == 3, events)
-    assert "[report from #1] (done) task: 修一下 README" in "".join(
-        e["text"] for e in events if e["type"] == "vibe_user" and e.get("agent") == 0)
+    # the text itself: a report waits while session 0 is busy with another one, its vibe_report event does not
+    await until(lambda ev: "[report from #1] (done) task: 修一下 README" in "".join(
+        e["text"] for e in ev if e["type"] == "vibe_user" and e.get("agent") == 0), events)
+    assert sum(e["type"] == "vibe_report" for e in events) == 3
     await until(lambda ev: not hub.busy and not hub._in_flight(), events)
     hub.usage = {"seven_day": 0.5}
     hub.assign(1, "plan has room again")  # back on Claude Code

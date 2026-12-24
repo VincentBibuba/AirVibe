@@ -20,6 +20,7 @@ UIA_TEXT_PATTERN = 10014
 UIA_VALUE_PATTERN = 10002
 START, END = 0, 1  # TextPatternRangeEndpoint
 CHARACTER = 0  # TextUnit
+EM_GETSEL, SMTO_ABORTIFHUNG = 0xB0, 0x0002
 SELECTED_MAX = 8000  # a longer selection is not read whole, so it is never rewritten (airvibe.rewrite)
 
 
@@ -82,6 +83,23 @@ def _focused():
     return uia, auto.GetFocusedElement()
 
 
+def _edit_selection(hwnd: int | None, cls: str) -> tuple[int, int] | None:
+    """(start, end) of the selection in a classic Windows edit field, which has no TextPattern (the old Notepad,
+    many dialogs); None for any other field, or when it does not answer."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    if not hwnd or not (cls.lower() == "edit" or ".edit." in cls.lower()):  # ".EDIT.": Windows Forms
+        return None
+    u = ctypes.windll.user32
+    if not u.IsWindowUnicode(w.HWND(hwnd)):
+        return None  # an ANSI field counts bytes, not characters
+    start, end, done = w.DWORD(), w.DWORD(), ctypes.c_size_t()
+    ok = u.SendMessageTimeoutW(w.HWND(hwnd), EM_GETSEL, ctypes.byref(start), ctypes.byref(end), SMTO_ABORTIFHUNG, 300,
+                               ctypes.byref(done))
+    return (start.value, end.value) if ok else None
+
+
 def _uia_text(ctx: FocusContext, max_before: int, max_after: int) -> None:
     uia, el = _focused()
     if not el:
@@ -113,9 +131,17 @@ def _uia_text(ctx: FocusContext, max_before: int, max_after: int) -> None:
             after.MoveEndpointByUnit(END, CHARACTER, max_after)
             ctx.after = after.GetText(max_after) or ""
             return
-    if vpat:  # no caret position: the end of the field's value stands in for the text before the cursor
+    if vpat:
         value = vpat.QueryInterface(uia.IUIAutomationValuePattern).CurrentValue or ""
-        ctx.before = value[-max_before:]
+        sel = _edit_selection(el.CurrentNativeWindowHandle, el.CurrentClassName or "")
+        if sel is None:  # no caret position: the end of the field's value stands in for the text before the cursor
+            ctx.before = value[-max_before:]
+            return
+        start, end = sel
+        ctx.selected_cut = end - start > SELECTED_MAX
+        ctx.selected = value[start:min(end, start + SELECTED_MAX)].strip("\r\n")
+        ctx.before = value[max(0, start - max_before):start]
+        ctx.after = value[end:end + max_after]
 
 
 def capture(max_before: int = 600, max_after: int = 200, timeout_s: float = 0.8) -> FocusContext:

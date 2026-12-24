@@ -45,5 +45,16 @@
     };
   }
 
-  return { DONE_MAX, doneMax, limitFinished, makeLimit };
+  // What a finished session told session 0 ("[report from #2] (done) task: …\nresult: …", one or several in a message)
+  // -> [{ n, ok, text }]; null for anything else, a command above all. The overlay shows it in the user's words, never
+  // the marker, which is written for the agent.
+  function parseReports(text) {
+    if (!/^\[report from #\d+\]/.test(text || '')) return null;
+    return text.split(/\n\n(?=\[report from #\d+\])/).map((block) => {
+      const m = /^\[report from #(\d+)\] ?(?:\((\w+)\) ?)?(?:task: ([^\n]*)\n?)?(?:result: ?)?([\s\S]*)$/.exec(block);
+      return { n: Number(m[1]), ok: m[2] !== 'failed', text: (m[4].trim() || m[3] || '').trim() };
+    });
+  }
+
+  return { DONE_MAX, doneMax, limitFinished, makeLimit, parseReports };
 }));

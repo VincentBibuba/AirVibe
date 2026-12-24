@@ -1,6 +1,6 @@
 ---
 name: airvibe
-description: Check, tune, fix or modify AirVibe, the local voice layer for coding agents on this computer. Use when the user asks about AirVibe - whether it works, why the hold-to-talk or dictation key, the overlay, speech recognition or an agent session does not work, changing any of its settings (keys, languages, speech engine, opacity, voice, agent backend, click-through apps), or changing its code.
+description: Check, tune, fix or modify AirVibe, the overlay and voice control for coding agents on this computer. Use when the user asks about AirVibe - whether it works, why the hold-to-talk or dictation key, the overlay, speech recognition or an agent session does not work, changing any of its settings (keys, languages, speech engine, opacity, voice, agent backend, click-through apps), or changing its code.
 ---
 
 # AirVibe

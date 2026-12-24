@@ -77,10 +77,25 @@
     const hint = I18N.t.has(login) ? I18N.t(login) : I18N.t('overlay.err.login.other');
     return I18N.t(key, { name: ev.agent_name || '', command: ev.command || '', detail: ev.detail || '', hint });
   }
+  // the line over the reply: what was asked, or what finished sessions reported to session 0 (two lines at most until
+  // it is clicked; several reports: one line each)
+  function paintUser(line) {
+    const u = $('vUser'); const reports = window.AirVibeBoard.parseReports(line);
+    clearTimeout(vibe.ignTimer);
+    vibe.userLine = line;
+    u.className = 'vuser' + (reports ? ' report' + (reports.length > 1 ? ' several' : '') : '');
+    u.title = reports ? t.reportTip : '';
+    if (!reports) { u.textContent = line; return; }
+    u.replaceChildren(...reports.map((x) => el('div', x.ok ? '' : 'bad', (x.ok ? t.reportDone : t.reportFailed).replace('{n}', x.n).replace('{text}', () => x.text))));
+    if (reports.length > 2) u.children[1].dataset.more = `+${reports.length - 2}`;
+  }
+  $('vUser').addEventListener('click', () => {
+    if ($('vUser').classList.contains('report') && !String(window.getSelection())) { $('vUser').classList.toggle('open'); fit(); }
+  });
+  function userLine(ev) { return window.AirVibeBoard.parseReports(ev.text) ? ev.text : '› ' + (ev.images ? '📷×' + ev.images + ' ' : '') + ev.text; }
   function paintView() {  // the overlay now shows another session: its last command, steps and reply
     const v = viewOf(vibe.current);
-    clearTimeout(vibe.ignTimer); vibe.ignoredKeep = '';
-    $('vUser').classList.remove('ignored'); $('vUser').textContent = v.user;
+    paintUser(v.user);
     vibe.tools = v.tools;
     $('vTools').textContent = ''; v.tools.slice(-3).forEach((x) => $('vTools').append(el('span', null, x)));
     renderMd($('vText'), v.text);
@@ -373,7 +388,7 @@
     if (ev.agent != null && ev.type !== 'vibe_settings') {  // keep every session's view; show only the one looked at
       const v = viewOf(ev.agent);
       if (ev.type === 'vibe_state') { v.state = ev.state; if (ev.state === 'working') v.result = ''; }
-      else if (ev.type === 'vibe_user') { v.user = '› ' + (ev.images ? '📷×' + ev.images + ' ' : '') + ev.text; v.tools = []; v.text = ''; v.result = ''; }
+      else if (ev.type === 'vibe_user') { v.user = userLine(ev); v.tools = []; v.text = ''; v.result = ''; }
       else if (ev.type === 'vibe_tool') { v.tools.push(ev.detail ? `${ev.name}: ${ev.detail}` : ev.name); v.tools.splice(0, v.tools.length - 20); }
       else if (ev.type === 'vibe_text') v.text = ev.text;
       else if (ev.type === 'vibe_done') { v.text = ev.result; v.result = ev.ok === false ? 'failed' : 'done'; }
@@ -382,12 +397,12 @@
       vibe.tools = v.tools;
     }
     if (ev.type === 'vibe_state') { setVState(ev.state); miniState(ev.state); }
-    else if (ev.type === 'vibe_user') { clearTimeout(vibe.ignTimer); vibe.ignoredKeep = ''; $('vUser').classList.remove('ignored'); $('vUser').textContent = '› ' + (ev.images ? '📷×' + ev.images + ' ' : '') + ev.text; $('vTools').textContent = ''; $('vText').textContent = ''; }
+    else if (ev.type === 'vibe_user') { paintUser(userLine(ev)); $('vTools').textContent = ''; $('vText').textContent = ''; $('vFeed').scrollTop = 0; }
     else if (ev.type === 'vibe_tool') {
       $('vTools').textContent = '';
       vibe.tools.slice(-3).forEach((x) => $('vTools').append(el('span', null, x)));
     }
-    else if (ev.type === 'vibe_text') { const tx = $('vText'); renderMd(tx, ev.text); tx.scrollTop = tx.scrollHeight; }
+    else if (ev.type === 'vibe_text') { renderMd($('vText'), ev.text); $('vFeed').scrollTop = $('vFeed').scrollHeight; }
     else if (ev.type === 'vibe_done') { renderMd($('vText'), ev.result); miniState(ev.ok === false ? 'failed' : 'done'); }
     else if (ev.type === 'vibe_error') {
       // the error bar goes after 8 s; what the agent refused (a sign-in to do, a server to start) stays as the
@@ -395,13 +410,14 @@
       showError(errText(ev));
       if (ev.agent != null) { renderMd($('vText'), '✗ ' + errText(ev)); miniState('failed'); }
     }
-    else if (ev.type === 'vibe_ignored') { const u = $('vUser'); if (!vibe.ignoredKeep) vibe.ignoredKeep = u.textContent;
-      u.textContent = '(' + t.vibeIgnored + ') ' + ev.text; u.classList.add('ignored');
-      clearTimeout(vibe.ignTimer); vibe.ignTimer = setTimeout(() => { u.textContent = vibe.ignoredKeep || ''; u.classList.remove('ignored'); vibe.ignoredKeep = ''; }, 4000); }
+    else if (ev.type === 'vibe_ignored') { const u = $('vUser'); const keep = vibe.userLine;
+      paintUser('(' + t.vibeIgnored + ') ' + ev.text); vibe.userLine = keep; u.classList.add('ignored');
+      vibe.ignTimer = setTimeout(() => paintUser(keep || ''), 4000); }
     else if (ev.type === 'vibe_session') {
       // only a Claude Code session can be continued from Claude Code's history; another agent's is named
       const own = !ev.backend && ev.billing !== 'orca';
       $('vSession').textContent = `session ${ev.id.slice(0, 8)} · ${own ? t.sessionHint : (ev.backend || 'Orca')}`;
+      $('vSession').title = $('vSession').textContent;  // the width cuts it
     }
     else if (ev.type === 'vibe_continuous') { $('vAlways').setAttribute('aria-pressed', String(ev.on)); $('vAlways').classList.toggle('on', ev.on); }
     else if (ev.type === 'vibe_settings') {
@@ -531,7 +547,8 @@
   // latest, with how many more (click: the list)
   const asks = window.AirVibeAsks.makeAsks({ chat: ak.srcChat, item: ak.srcItem, session: ak.srcSession });  // asks.js
   function renderAsks() {
-    const box = $('asks');
+    const box = $('asks'); const feed = $('vFeed');
+    const atEnd = $('vText').textContent && feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 2;
     if (asks.size < 2) box.classList.remove('list');
     const v = asks.view(box.classList.contains('list'));
     box.hidden = v.hidden;
@@ -540,6 +557,7 @@
     $('askMore').textContent = box.classList.contains('list') ? '−' : ak.more.replace('{n}', v.more);
     $('askMore').title = ak.moreTip.replace('{n}', v.more);
     box.title = v.all.join('\n');
+    if (atEnd) feed.scrollTop = feed.scrollHeight;  // the strip takes room from the feed: the reply's end stays in sight
     fit();
   }
   $('askMore').addEventListener('click', () => { $('asks').classList.toggle('list'); renderAsks(); });

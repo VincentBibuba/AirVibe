@@ -15,7 +15,7 @@ import math
 import re
 from pathlib import Path
 
-from .config import DRIVERS
+from .config import DRIVERS, STT_REST_AFTER_MIN
 
 # The app's own global keys ([hotkeys] in config.toml), as Electron accelerators; "" = none. The app registers
 # them (app/src/main.js) and takes a change at once.
@@ -133,6 +133,7 @@ def _schema() -> list[dict]:
         _i("models", "stt.model", "text", **r),
         _i("models", "stt.hotwords", "list"),
         _i("models", "preload_stt", **r),
+        _i("models", "stt_rest_after_min", "choice", choices=list(STT_REST_AFTER_MIN)),
         _i("models", "roles.fast.provider", "choice", choices=providers),
         _i("models", "roles.fast.model", "text"),
         _i("models", "polish_cap_usd", "number"),

@@ -127,7 +127,7 @@ def detect_gpu(run=subprocess.run) -> Gpu | None:
     try:
         q = run([exe, "--query-gpu=name,memory.total,driver_version,memory.used", "--format=csv,noheader,nounits"],
                 capture_output=True, text=True, timeout=15, check=False)
-        head = run([exe], capture_output=True, text=True, timeout=15, check=False)
+        head = run([exe], capture_output=True, text=True, errors="replace", timeout=15, check=False)  # names programs
     except (OSError, subprocess.TimeoutExpired):
         return None
     if q.returncode != 0 or not q.stdout.strip():

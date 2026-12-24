@@ -505,9 +505,22 @@
    "type": "boolean",
    "default": true,
    "title": "Load the speech model at start",
-   "description": "The first words are faster; uses GPU memory while running",
+   "description": "The first words are faster; it takes memory until it is unloaded (next setting)",
    "x-group": "models",
    "x-restart": true
+  },
+  "stt_rest_after_min": {
+   "enum": [
+    10,
+    30,
+    120,
+    0
+   ],
+   "default": 30,
+   "title": "Unload the speech model after",
+   "description": "When nobody has spoken for this long, the speech model leaves memory (several GB with a GPU model). It loads again as soon as you hold the talk or dictation key; what you say meanwhile is recorded, and recognised once it is ready",
+   "x-group": "models",
+   "x-restart": false
   },
   "roles.fast.provider": {
    "enum": [

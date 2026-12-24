@@ -6,8 +6,9 @@ installer** ([below](#the-quick-way-the-installer)): the same program people dou
 Linux use steps 1 to 9: the way from source (a clone); the releases hold no macOS app yet. Each step has a command, a check, and what to do if the check fails. Commands are given for Windows (PowerShell)
 and for macOS / Linux (a POSIX shell).
 
-AirVibe is a local voice layer for coding agents: speech recognition on the user's own machine, dictation
-into any window, and voice commands to Claude Code, Codex, Antigravity, DSH, Gemini CLI, Orca or T3 Code. On Windows 10/11
+AirVibe lets people run coding agents (Claude Code, Codex, Antigravity, DSH, Gemini CLI, Orca or T3 Code) without
+leaving what they are doing: an overlay shows every task, holding a key and speaking hands out work, and an agent's
+question is answered in one sentence. Speech recognition runs on the user's own machine; dictation is included. On Windows 10/11
 everything works. On macOS the keys, dictation and the overlay app work with the Accessibility permission, screen
 context does not, and the keys, the paste and the microphone were never tried on a real Mac (see
 [macOS today](#macos-today)).

@@ -23,6 +23,8 @@ def _add_cuda_dlls() -> None:
 
 
 class WhisperEngine:
+    uses_context = True
+
     def __init__(self, model: str = "large-v3-turbo", device: str = "auto", compute_type: str = "auto",
                  languages: tuple[str, ...] = SUPPORTED_LANGS, beam_size: int = 1) -> None:
         _add_cuda_dlls()

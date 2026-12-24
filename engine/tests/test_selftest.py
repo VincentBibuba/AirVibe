@@ -193,7 +193,7 @@ def test_stt_check_lets_the_engine_hear_english_when_the_user_chose_other_langua
 
 
 def test_the_speech_check_says_what_it_is_doing_and_passes_notices_on(tmp_path, monkeypatch):
-    import time
+    import threading
 
     import airvibe.engines
     from airvibe import memguard
@@ -202,13 +202,24 @@ def test_the_speech_check_says_what_it_is_doing_and_passes_notices_on(tmp_path, 
     monkeypatch.setattr(memguard, "_pending", [])
     monkeypatch.setattr(selftest, "HEARTBEAT_S", 0.05)
 
+    still_loading, transcribing = threading.Event(), threading.Event()
+
     def slow(cfg):
         memguard.announce("hub_unreachable", {"engine": "Qwen/Qwen3-ASR-1.7B"})
-        time.sleep(0.2)
+        still_loading.wait(30)  # the model is there just as a "still loading" line is on its way
         return FakeEngine(selftest.SAID)
 
     monkeypatch.setattr(airvibe.engines, "build_engine", slow)
     said = []
-    assert selftest.check_stt(Config(data_dir=tmp_path, ui_lang="en"), say=said.append)["ok"]
+
+    def say(line):
+        if "still loading" in line:
+            still_loading.set()
+            transcribing.wait(0.5)  # a slow line: the next step must not be told before it
+        said.append(line)
+        if line.startswith("Transcribing"):
+            transcribing.set()
+
+    assert selftest.check_stt(Config(data_dir=tmp_path, ui_lang="en"), say=say)["ok"]
     assert said[0].startswith("Loading the speech model") and said[-1].startswith("Transcribing")
     assert any("network is not reachable" in s for s in said) and any("still loading" in s for s in said)

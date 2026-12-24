@@ -42,6 +42,7 @@ class SttEngine(Protocol):
 
         ``lang_hint`` is the speaker's previous language (a prior, not an order); ``context`` maps a
         language to the speaker's recent text in it, for engines that accept a prompt. Only text in the
-        language chosen for this chunk is used: a prompt in another language pulls the output into it.
+        language chosen for this chunk is used: a prompt in another language pulls the output into it. An
+        engine that uses it says so with ``uses_context = True``: it may read that text back.
         """
         ...

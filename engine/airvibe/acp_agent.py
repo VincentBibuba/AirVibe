@@ -45,7 +45,7 @@ log = logging.getLogger(__name__)
 PROTOCOL_VERSION = 1
 INIT_TIMEOUT_S = 90.0  # a cold Node start of an agent CLI can take a while
 AUTH_REQUIRED = -32000  # ACP error code: the agent needs a login first
-CLIENT_VERSION = "0.0.1"  # clientInfo.version (agents validate that it is there)
+CLIENT_VERSION = "0.1.1"  # clientInfo.version (agents validate that it is there)
 
 # Agents that are free to use with a personal account. The command is what an ACP client starts.
 ACP_PRESETS = {

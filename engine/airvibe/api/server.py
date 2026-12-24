@@ -15,7 +15,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 
-from ..config import Config
+from ..config import Config, stt_rest_after_s
 from ..vibe_hub import wake_gate
 
 log = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ def ensure_token(data_dir: Path) -> str:
 
 def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI:
     # the app's windows are file:// pages, which Electron lets reach the engine without CORS; no API browser either
-    app = FastAPI(title="AirVibe engine", version="0.0.1", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="AirVibe engine", version="0.1.1", docs_url=None, redoc_url=None, openapi_url=None)
     token = ensure_token(cfg.data_dir)
 
     # a request body that is not JSON, or not UTF-8 (request.json() in any endpoint): the caller's mistake, so 400
@@ -98,7 +98,8 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
     if engine_factory:
         # AIRVIBE_NO_PRELOAD=1: `airvibe selftest` only checks that the engine answers
         preload = cfg.preload_stt and os.environ.get("AIRVIBE_NO_PRELOAD") != "1"
-        state["engine"] = LazyEngine(engine_factory, start=preload)
+        state["engine"] = LazyEngine(engine_factory, start=preload, rest_after=lambda: stt_rest_after_s(cfg),
+                                     busy=lambda: voice_needed())
         if preload:  # and what a recording needs besides the model: the first push-to-talk loses no words
             threading.Thread(target=_warm_up_voice, name="voice-warm-up", daemon=True).start()
 
@@ -106,6 +107,31 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
         if state["engine"] is not None:
             state["engine"].start()
         return state["engine"]
+
+    def voice_needed() -> bool:
+        """The speech model stays loaded (D107): a talk or dictation key is held. A mic that only waits for somebody
+        to speak (always on, or after a reply was read) does not count."""
+        ptt, dictate = vstate.get("ptt"), vstate.get("dictate")
+        return bool((dictate and dictate.active)
+                    or (ptt and ptt.active and not ptt.wait_for_speech and not vstate.get("continuous")))
+
+    def wake_engine() -> None:
+        """Somebody starts to speak: a speech model that was let go is loaded while the words are being recorded,
+        and the overlay says so."""
+        eng = engine()
+        if eng is not None and not eng.ready and not state.get("stt_loading"):
+            asyncio.ensure_future(watch_stt_load())
+
+    def wake_on_speech(also=None):
+        """``on_speech`` of a mic that waits (called in the recording thread): the first words wake the model."""
+        loop = asyncio.get_running_loop()
+
+        def on_speech() -> None:
+            loop.call_soon_threadsafe(wake_engine)
+            if also is not None:
+                also()
+
+        return on_speech
 
     @app.get("/health")
     async def health():
@@ -161,7 +187,7 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
         if "languages" in changes:  # speech recognition picks among the new ones at once; SenseVoice at a restart
             from ..languages import asr
 
-            inner = getattr(state.get("engine"), "_inner", None)
+            inner = getattr(state.get("engine"), "loaded", None)  # one that rests is loaded with the new ones
             if inner is not None and hasattr(inner, "languages"):
                 inner.languages = asr(cfg)
         if look(cfg) != was_look:  # the overlay's look: it follows at once
@@ -311,9 +337,10 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
     async def watch_stt_load() -> None:
         """The overlay says the speech model is loading until it is ready (on a CPU the first load takes up to a
         minute, and a command said meanwhile waits for it): ``stt_loading`` on, then off (also when it failed;
-        preflight says why). An overlay that connects meanwhile is told on connecting."""
+        preflight says why). An overlay that connects meanwhile is told on connecting. A model nobody asked for
+        (``preload_stt`` off) is not loaded by looking."""
         eng = state["engine"]
-        if eng is None or getattr(eng, "ready", True):
+        if eng is None or eng.ready or not eng.started or state.get("stt_loading"):
             return
         state["stt_loading"] = True
         broadcast({"type": "stt_loading", "on": True})
@@ -509,7 +536,7 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
                 broadcast({"type": "vibe_state", "state": "awake"})
                 return ""
             ptt = self.ptt = vstate["ptt"] = vibemod.PushToTalk(vstate["settings"])
-            ptt.on_speech = on_speech
+            ptt.on_speech = wake_on_speech(on_speech)
             ptt.wait_for_speech = True
             if timeout_s is not None:
                 ptt.expire_in(timeout_s)
@@ -600,6 +627,7 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
     def begin_talk(until_stopped: bool = False) -> None:
         talk.stop("key")  # barge-in: the talk key always silences a reply being read
         ptt = vstate["ptt"] = vibemod.PushToTalk(vstate["settings"], until_stopped=until_stopped)
+        wake_engine()
 
         async def run():
             broadcast({"type": "vibe_state", "state": "listening"})
@@ -734,6 +762,7 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
         from ..dictation import Dictation
 
         ptt = vstate["dictate"] = vibemod.PushToTalk(vstate["settings"], until_stopped=True)
+        wake_engine()
         stt = stt_now()
         d = Dictation(stt=stt, ptt=ptt, emit=broadcast, get_engine=engine, transcribe=hear_sync,
                       router_get=dictation_router, raw=raw or verbatim_on(), typer=type_text, arm_cancel=arm_escape,
@@ -899,8 +928,8 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
         async def loop():
             while vstate.get("continuous"):
                 ptt = vstate["ptt"] = vibemod.PushToTalk(vstate["settings"])
-                if talk.settings.talk_barge_voice:  # speaking over a reply being read stops it
-                    ptt.on_speech = talk.voice_barge
+                # speaking over a reply being read stops it (talk_barge_voice)
+                ptt.on_speech = wake_on_speech(talk.voice_barge if talk.settings.talk_barge_voice else None)
                 broadcast({"type": "vibe_state", "state": "awake" if awake() else "listening"})
                 since = time.monotonic()
                 try:

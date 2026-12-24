@@ -1,7 +1,7 @@
 [project]
 name = "airvibe"
-version = "0.0.1"
-description = "Voice layer for coding agents: local speech recognition, dictation into any window, voice commands to Claude Code, Codex, Gemini or Orca."
+version = "0.1.1"
+description = "Run your coding agents without leaving what you are doing: an overlay for every task, work handed out by voice, questions answered in one sentence."
 requires-python = ">=3.11,<3.14"
 license = "Apache-2.0"
 authors = [{ name = "AirVibe contributors" }]

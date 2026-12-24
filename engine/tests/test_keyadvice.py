@@ -2,6 +2,8 @@
 
 # allow-real-input: AutoHotkey is only named, as a running program doctor warns about; nothing is pressed
 
+import subprocess
+import sys
 import tomllib
 
 from airvibe import doctor, keyadvice
@@ -48,13 +50,24 @@ def test_running_dictation_tools_are_named_with_their_keys():
     class Out:
         stdout = '"Wispr Flow.exe","1234","Console","1","90,000 K"\n"notepad.exe","5","Console","1","1 K"\n"AutoHotkey64.exe","7","Console","1","1 K"\n'
 
-    import sys
-
     tools = keyadvice.running_tools(lambda *a, **k: Out())
     if sys.platform == "win32":
         assert tools == ["Wispr Flow (Ctrl+Win (hold) and Ctrl+Win+Space by default)", "AutoHotkey (whatever its scripts remap)"]
     else:
         assert tools == []
+
+
+def test_a_program_name_that_is_no_utf8_does_not_hide_the_others(monkeypatch):
+    """The first-launch set-up runs Python in UTF-8 mode; tasklist writes the system's code page (936 in China)."""
+    monkeypatch.setattr(keyadvice.sys, "platform", "win32")
+    csv = '"微信.exe","1","Console","1","1 K"\n"AutoHotkey64.exe","7","Console","1","1 K"\n'.encode("gbk")
+
+    def run(argv, **kw):  # the real decoding, of what another program writes
+        del kw["creationflags"], kw["check"]
+        return subprocess.run([sys.executable, "-c", f"import sys; sys.stdout.buffer.write({csv!r})"], check=False,
+                              encoding="utf-8", **kw)
+
+    assert keyadvice.running_tools(run) == ["AutoHotkey (whatever its scripts remap)"]
 
 
 def test_setup_writes_the_choice_and_says_what_clashes(tmp_path):

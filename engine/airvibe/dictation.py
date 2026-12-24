@@ -169,12 +169,14 @@ class Dictation:
         # checked when the text is there; during the clean-up or the rewrite it cancels at once (_cancellable)
         disarm = self._arm_escape(loop)
         try:
+            spoke = not self.ptt.discarded and audio.size >= 16000 * MIN_AUDIO_S
+            if spoke:  # said at the release: the partial text may wait for a model that is being loaded (D107)
+                self.emit({"type": "vibe_state", "state": "transcribing", "dictate": True,
+                           **({"verbatim": True} if self.raw else {})})
             wait_ms = await asyncio.to_thread(partial.stop) if partial else 0.0
             self.timings["partial_wait_ms"] = wait_ms
             heard = ""
-            if not self.ptt.discarded and audio.size >= 16000 * MIN_AUDIO_S:
-                self.emit({"type": "vibe_state", "state": "transcribing", "dictate": True,
-                           **({"verbatim": True} if self.raw else {})})
+            if spoke:
                 heard = await asyncio.to_thread(self._final, audio, partial)
             self.timings["final_ms"] = (time.perf_counter() - released) * 1000
             ctx = await ctx_task if ctx_task else None
@@ -280,6 +282,9 @@ class Dictation:
                        "reason": "rewrite failed"})
             return
         now = await asyncio.to_thread(self.capture)  # the selection may have changed while the model worked
+        if self._esc is not None and self._esc.is_set():  # Escape while it was read (up to 0.8 s)
+            self._cancelled(instruction, rewrite=True)
+            return
         if now.selected.strip() != ctx.selected.strip():
             self.emit({"type": "vibe_dictated", "text": out, "raw": instruction, "ok": False, "rewrite": True,
                        "reason": "selection changed"})

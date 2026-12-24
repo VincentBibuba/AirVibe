@@ -98,7 +98,8 @@ The speech engine and the language models
 | `stt.engine` | choice | `qwen3_asr_gpu` | `qwen3_asr_gpu`, `funasr_nano_gpu`, `whisper`, `funasr_nano`, `sense_voice` | yes | Speech engine | Only the selected one is loaded. Qwen3 / Fun-ASR need PyTorch with CUDA and their package; without them Whisper is used |
 | `stt.model` | text | `large-v3-turbo` | text | yes | Speech model | Usually leave as is: Whisper uses large-v3-turbo, the others their own default |
 | `stt.hotwords` | list | `[]` | list of text |  | Recognition hotwords | Names, companies, terms, to recognise them |
-| `preload_stt` | bool | `true` | true / false | yes | Load the speech model at start | The first words are faster; uses GPU memory while running |
+| `preload_stt` | bool | `true` | true / false | yes | Load the speech model at start | The first words are faster; it takes memory until it is unloaded (next setting) |
+| `stt_rest_after_min` | choice | `30` | `10`, `30`, `120`, `0` |  | Unload the speech model after | When nobody has spoken for this long, the speech model leaves memory (several GB with a GPU model). It loads again as soon as you hold the talk or dictation key; what you say meanwhile is recorded, and recognised once it is ready |
 | `roles.fast.provider` | choice | `""` | `anthropic`, `claude_code`, `deepseek`, `gemini`, `groq`, `ollama`, `openai`, `openrouter` |  | Fast model: provider | Cleans up dictation and rewrites a selection; claude_code = your own Claude subscription |
 | `roles.fast.model` | text | `""` | text |  | Fast model: name | e.g. claude-haiku-5-5 |
 | `polish_cap_usd` | number | `1.0` | number |  | AI cleanup cost cap (USD) | With API billing: once dictation cleanup has cost this much since AirVibe started, the words are typed as heard without a model; a restart of AirVibe resets it |

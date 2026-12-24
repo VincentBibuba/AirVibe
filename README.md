@@ -2,32 +2,54 @@
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
-Talk to your coding agents. AirVibe is a local voice layer for Claude Code, Codex, Antigravity and
-DSH (DeepSeek Harness), on Windows and macOS:
+Run your coding agents without leaving what you're doing.
 
-- **Dictation into any window.** Hold the dictation key, talk, let go: the words are typed where the cursor is (an
-  editor, a terminal, an agent's prompt). A fast model cleans them up first (fillers out, "three, no, four"
-  becomes "four"), or switch "Verbatim" on to type exactly what was heard.
-- **Voice commands to agents.** Hold the talk key and say "run the tests" / "2号，修一下登录页" /
-  "新しいセッション、READMEを直して". AirVibe runs the agent sessions, shows what each is doing on a small overlay, and reads back the result if you like.
-- **One request, several sessions.** A command without a number is split over several sessions that work at the same
-  time, and you get one summary.
-- **Conversation mode.** Replies are read aloud in a spoken form, then AirVibe listens for your answer.
-- **Chinese, Japanese, English, and all three in one sentence.** Speech recognition runs on your own computer;
-  the installer picks the model from your GPU and what you speak. It learns the words you correct.
-- **The app speaks your language**: Chinese (simplified or traditional), Japanese or English.
+Give them work, watch how it goes, and answer in one sentence when one of them asks. The window you are working in keeps
+the focus the whole time.
+
+![Demo: the talk key is held and two tasks are said; two agents work while someone goes on writing; one of them asks, is answered with "number one, the third option", and both finish](docs/images/demo-en.gif)
+
+A real run; "x4" and "x8" mark what plays faster. [The whole window, with sound](docs/images/demo-en.mp4) (mp4, 0.9 MB).
+
+- **An overlay shows how every task is going.** It stays on top of the program you are in, one line per task: working,
+  needs you, done or failed. No switching between windows to find out.
+- **Hold a key and say what you want done.** "Add a delete command to the notes app, and fix the failing date test": two
+  tasks that do not depend on each other go to two agents, which work at the same time.
+  You get one summary at the end, read aloud if you like.
+- **When an agent needs a decision from you, the overlay shows the question.** Answer in one sentence, "number one, the
+  third option" or in your own words, and that agent goes on.
+
+AirVibe starts and runs the agents itself: Claude Code, Codex, Antigravity or DSH (DeepSeek Harness), on Windows; macOS
+is a preview. Gemini CLI, Orca and T3 Code work with limits ([agents](docs/en/agents.md)).
 
 > Status: an early preview. A personal project,
 > maintained on a best-effort basis: [issues](https://github.com/VincentBibuba/AirVibe/issues) are welcome, answers may take a while.
 
 ![The overlay: state, Verbatim, Announce, screenshot, settings, console; a command box with Talk, Always on and conversation mode](docs/images/overlay-en.png)
 
+**What does not work yet**
+
+- The overlay does not see a Claude Code or Codex you opened yourself in a terminal or an editor.
+- With Claude Code in permission mode `manual`, a refused step is shown, but saying yes does not allow it: change the mode.
+- With T3 Code, questions and approvals are answered in T3 Code.
+- From the second task on, an agent in a git repository works in its own copy (a worktree); you merge it in the console.
+
+## Also in it
+
+- **Dictation into any window.** Hold the dictation key, talk, let go: the words are typed where the cursor is (an
+  editor, a terminal, an agent's prompt). A fast model cleans them up first (fillers out, "three, no, four"
+  becomes "four"), or switch "Verbatim" on to type exactly what was heard.
+- **Chinese, Japanese, English, and all three in one sentence.** Speech recognition runs on your own computer;
+  the installer picks the model from your GPU and what you speak. It learns the words you correct.
+- **Conversation mode.** Replies are read aloud in a spoken form, then AirVibe listens for your answer.
+- **The app speaks your language**: Chinese (simplified or traditional), Japanese or English.
+
 **Two manuals.** [For users](docs/en/user-guide.md): the overlay and the settings window, no commands.
 [For agents](AGENT_GUIDE.md): what your AI agent reads to check, tune, fix or change AirVibe for you.
 
 ## Download for Windows
 
-**[AirVibe-Setup-0.1.0.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.0/AirVibe-Setup-0.1.0.exe)** (115 MB, Windows 10/11, 64-bit; [all releases](https://github.com/VincentBibuba/AirVibe/releases)). It is free and needs no
+**[AirVibe-Setup-0.1.1.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.1/AirVibe-Setup-0.1.1.exe)** (115 MB, Windows 10/11, 64-bit; [all releases](https://github.com/VincentBibuba/AirVibe/releases)). It is free and needs no
 administrator rights, Git or Node.js. The first start asks a few questions and downloads Python, the speech model and
 the packages they need (about 0.6 GB on the disk).
 
@@ -40,8 +62,8 @@ Windows 11 PCs), Windows can block the file with no way to continue: install fro
 To check that you have the file published here, run this in PowerShell in the download folder and compare:
 
 ```powershell
-Get-FileHash .\AirVibe-Setup-0.1.0.exe
-# SHA-256: bbac1f1b93a0ce44084bb89e91f7638da09434ce55c5703830f306fd379ba5dc
+Get-FileHash .\AirVibe-Setup-0.1.1.exe
+# SHA-256: c27a3991ed6c2246b1eba0392d106dab9c9be2821b641eb7e09a1a4251672c16
 ```
 
 What the pages ask, and installing without a window: [setup](docs/en/setup.md).
@@ -101,8 +123,9 @@ Speech can be misheard, and by default your agent decides by itself which files 
 run (permission mode `auto`). Watch the overlay or the console while it works, use the agent in a git
 repository so changes can be reverted, and say "undo" to put back the last step's files. Undo covers only the
 files Claude Code changed with its edit tools: files an agent changed by running shell commands cannot be undone by
-voice, so go back with git (`git diff`, `git restore`). If you want to approve every step, set Settings > Vibe >
-Permission mode to `manual` (or `plan` for plans only).
+voice, so go back with git (`git diff`, `git restore`). For less freedom, set Settings > Vibe > Permission mode to
+`acceptEdits` (edits files; most commands are refused), `manual` (edits and most commands are refused and shown to you;
+you cannot allow one by voice yet) or `plan` (plans only).
 
 ## Speech engine by computer
 

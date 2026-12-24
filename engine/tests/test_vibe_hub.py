@@ -8,6 +8,7 @@ from airvibe.vibe import VibeSettings
 from airvibe.vibe_hub import (
     VibeHub,
     first_sentence,
+    parse_ask,
     parse_command,
     parse_dispatch,
     parse_ui_command,
@@ -165,9 +166,33 @@ async def test_ten_sessions_and_more_take_commands_by_number(tmp_path, monkeypat
     await hub.close()
 
 
+@pytest.mark.parametrize(("reply", "asked"), [
+    # the line seen on the overlay in the test on the real devices, 2026-12-24
+    ("好了。\n[ask] `sob` 应实现什么功能？ | 两数相减（`sob(a, b)`） | 其他，请说明**",
+     ("sob 应实现什么功能？", ["两数相减（sob(a, b)）", "其他，请说明"])),
+    ("**[ask] Which one? | the first | the second**", ("Which one?", ["the first", "the second"])),
+    ("**[ask]** Delete **all** of `*.py`? | *.py only | delete <id>", ("Delete all of *.py?", ["*.py only", "delete <id>"])),
+    ("I would [ask] nothing | here", None),
+])
+def test_a_question_is_shown_without_markdown(reply, asked):
+    assert parse_ask(reply) == asked
+
+
 def test_first_sentence():
     assert first_sentence("测试全部通过了。另外我还改了 README。") == "测试全部通过了。"
     assert first_sentence("All 56 tests pass. I also updated the docs.") == "All 56 tests pass."
+
+
+@pytest.mark.parametrize("reply, line", [
+    ("I added `delete <id>` to `notes.py`: it archives the note.", "I added delete <id> to notes.py: it archives the note."),
+    ("给 `notes.py` 加了 `delete <编号>` 命令，**测试通过**了。别的没动。", "给 notes.py 加了 delete <编号> 命令，测试通过了。"),
+    ("`a -> b`, `f(x)`, `items[0]`, #2, C# and `2 * 3 * 4` in `*.py` stay.", "a -> b, f(x), items[0], #2, C# and 2 * 3 * 4 in *.py stay."),
+    ("> **Done**: see [the notes](docs/notes.md) and https://example.com/x now", "Done: see the notes and now"),
+    ("## Result\n- *all* good", "Result\nall good"),
+])
+def test_the_short_line_loses_only_markdowns_marks(reply, line):
+    """The demo of 2026-12-24: the row said "delete <id to notes.py", the reply "delete <id> to notes.py"."""
+    assert first_sentence(reply, 140) == line
 
 
 async def test_two_sessions_are_routed_and_digests_spoken(tmp_path):
@@ -566,6 +591,95 @@ async def test_a_worker_question_reaches_the_user_and_holds_the_report(tmp_path,
     hub._on_event(1, {"type": "vibe_done", "result": w.last_result, "ok": True})
     await asyncio.sleep(0.05)
     assert any("[report from #1] (done)" in s for s in sent)
+    await hub.close()
+
+
+async def test_a_question_of_session_0_reaches_the_user_like_a_session_s(tmp_path, monkeypatch):
+    """Session 0 on Claude Code asked before it handed the work out: the overlay said "done" and showed no notice."""
+    from airvibe.vibe import VibeAgent
+
+    sent, events = [], []
+
+    async def fake_send(self, text, images=None):
+        self.busy = True
+        sent.append(text)
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), events.append, exe=FAKE, lang="en")
+    hub.REPORT_WAIT_S = 0
+    zero = hub._agent(0)
+    assert "[ask]" in zero.system_prompt
+    zero.last_result = ('<dispatch to="1">Fix the date test</dispatch>\n'
+                        "[ask] What happens to a deleted note? | Remove it | Keep it in a trash")
+    hub._on_event(0, {"type": "vibe_done", "result": zero.last_result, "ok": True})
+    ask = next(e for e in events if e["type"] == "vibe_ask")
+    assert ask["agent"] == 0 and ask["options"] == ["Remove it", "Keep it in a trash"]
+    assert hub.status[0]["asking"] and hub.waiting.keys == ["agent:0"]
+    await asyncio.sleep(0.05)
+    assert sent == ["Fix the date test"]  # what does not depend on the answer goes on
+    # a session's report meanwhile does not answer it
+    hub.agents[1].busy, hub.agents[1].last_result = False, "Fixed."
+    hub._on_event(1, {"type": "vibe_done", "result": "Fixed.", "ok": True})
+    await asyncio.sleep(0.05)
+    hub._on_event(0, {"type": "vibe_user", "text": sent[-1]})
+    zero.busy, zero.last_result = False, "Session 1 fixed the date test."
+    hub._on_event(0, {"type": "vibe_done", "result": zero.last_result, "ok": True})
+    assert hub.status[0]["asking"] and hub.waiting.keys == ["agent:0"]
+    # an answer that names no session is session 0's
+    assert await hub.command("The second option.") == 0
+    hub._on_event(0, {"type": "vibe_user", "text": "The second option."})
+    assert "asking" not in hub.status[0] and not hub.waiting.keys
+    # what permissions refused session 0 on Claude Code stays its own affair
+    zero.busy, zero.last_result = False, "Session 1 does it."
+    hub._on_event(0, {"type": "vibe_done", "result": zero.last_result, "ok": True, "denied": ["Bash: rm x"]})
+    assert len([e for e in events if e["type"] == "vibe_ask"]) == 1
+    await hub.close()
+
+
+async def test_an_answer_that_names_no_session_goes_in_through_session_0(tmp_path, monkeypatch):
+    """Session 0 passed "the third option" on to the session that asked, where it waited behind the question for ever."""
+    from airvibe.vibe import VibeAgent
+
+    sent, events = [], []
+
+    async def fake_send(self, text, images=None):
+        self.busy = True
+        sent.append(text)
+        self.emit({"type": "vibe_user", "text": text})
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), events.append, exe=FAKE, lang="en")
+    hub.REPORT_WAIT_S = 0
+
+    def ends(n: int, text: str) -> None:
+        hub._agent(n).busy, hub._agent(n).last_result = False, text
+        hub._on_event(n, {"type": "vibe_done", "result": text, "ok": True})
+
+    hub.assign(1, "Add a delete command")
+    await asyncio.sleep(0.05)
+    ends(1, "[ask] What happens to a deleted note? | Remove it | Trash | Archive")
+    assert await hub.command("The third option.") == 0
+    ends(0, '<dispatch to="1" answer>The third option.</dispatch>')
+    await asyncio.sleep(0.05)
+    assert sent[-1] == "The third option." and not hub.queued.get(1)
+    assert "asking" not in hub.status[1] and not hub.waiting.keys
+    assert hub.status[1]["task"] == "Add a delete command"  # the row keeps its name
+    done = [e for e in events if e["type"] == "vibe_done" and e["agent"] == 0][-1]
+    assert done["result"] == "→ **#1**: The third option."
+    ends(1, "Done, notes are archived.")  # the task it had is reported once
+    await asyncio.sleep(0.05)
+    assert [e["task"] for e in events if e["type"] == "vibe_report"] == ["Add a delete command"]
+    # a new task for a session that waits still waits for the answer; one marked so for a session that asked nothing starts
+    ends(0, "Session 1 is done.")
+    hub.assign(2, "Rename the app")
+    await asyncio.sleep(0.05)
+    ends(2, "[ask] Which name? | Notes | Memo")
+    ends(0, '<dispatch to="2">Write the README</dispatch><dispatch to="3" answer="yes">Fix the tests</dispatch>')
+    await asyncio.sleep(0.05)
+    assert hub.queued[2] == ["Write the README"] and sent[-1] == "Fix the tests" and hub.assigned[3] == ["Fix the tests"]
+    # said with the number it keeps the name too; a long one is a new task
+    await hub.command("task two, the second one, please")
+    assert hub.status[2]["task"] == "Rename the app"
     await hub.close()
 
 

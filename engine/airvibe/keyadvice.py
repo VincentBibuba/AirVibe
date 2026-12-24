@@ -148,8 +148,9 @@ def running_tools(run=subprocess.run) -> list[str]:
     if sys.platform != "win32":
         return []
     try:
-        out = run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=15, check=False,
-                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
+        # program names come in the system's code page: under UTF-8 mode (the first-launch set-up) a Chinese one is no UTF-8
+        out = run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace", timeout=15,
+                  check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout or ""
     except (OSError, subprocess.SubprocessError):
         return []
     seen: dict[str, str] = {}

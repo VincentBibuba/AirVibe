@@ -144,13 +144,15 @@ def check_stt(cfg: Config, clip: Path = CLIP, said: str = SAID, say: Callable[[s
             say(f"  still loading the speech model ({time.monotonic() - t0:.0f} s)...")
 
     say(f"Loading the speech model ({cfg.stt.engine}); a GPU model takes up to a minute...")
-    threading.Thread(target=heartbeat, daemon=True).start()
+    beat = threading.Thread(target=heartbeat, daemon=True)
+    beat.start()
     try:
-        audio = load_clip(clip)
         try:
+            audio = load_clip(clip)
             engine = build_engine(cfg)
         finally:
             loaded.set()
+            beat.join()  # a "still loading" on its way comes before the next line, not after it
         out["load_s"] = round(time.monotonic() - t0, 1)
         say(f"Transcribing the clip ({out['load_s']} s to load)...")
         t1 = time.monotonic()

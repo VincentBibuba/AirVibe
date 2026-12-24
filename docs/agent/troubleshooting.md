@@ -52,7 +52,7 @@ Then find the symptom below: run the check, apply the fix, run `airvibe doctor` 
 | Gemini refuses | `airvibe doctor` sign-in line | The user sets `GEMINI_API_KEY` (a free AI Studio key) and restarts AirVibe |
 | Orca: nothing happens | `airvibe doctor` "Orca", "Command bot" | Orca running; `airvibe setup --agent orca`; `vibe.orca_cli` points to its `orca` |
 | T3 Code: no project | `airvibe doctor` "T3 Code project" | `airvibe setup --agent t3code --workdir <folder>` |
-| The agent edits without asking | `airvibe config get vibe.permission_mode` | `airvibe config set vibe.permission_mode manual` (asks every step) or `acceptEdits` |
+| The agent edits without asking | `airvibe config get vibe.permission_mode` | `airvibe config set vibe.permission_mode manual` (edits and most commands are refused and shown; with Claude Code they cannot be allowed by voice) or `acceptEdits` |
 
 ## The skill and the docs
 

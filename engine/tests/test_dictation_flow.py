@@ -30,6 +30,13 @@ class EnergyVad:
         return 0.9 if float(np.abs(frame).mean()) > 0.05 else 0.0
 
 
+async def until(cond, limit_s=30.0):
+    """Wait until ``cond()`` holds; at the limit the assert that follows says what is missing."""
+    end = time.monotonic() + limit_s
+    while not cond() and time.monotonic() < end:
+        await asyncio.sleep(0.01)
+
+
 def _audio(pattern):
     return np.concatenate([np.full(int(s * SR), v, dtype=np.float32) for s, v in pattern])
 
@@ -92,6 +99,7 @@ class FakePtt:
         self.discarded = discard
         self.on_audio = None
         self.active = False
+        self.released = False
 
     def record(self):
         self.active = True
@@ -101,6 +109,7 @@ class FakePtt:
                 self.on_audio(self.audio[i:i + step])
             time.sleep(0.1 / self.speed)
         self.active = False
+        self.released = True
         return self.audio
 
     def stop(self):
@@ -117,25 +126,36 @@ def final(eng, audio):
 
 
 class Rig:
-    def __init__(self, audio, ctx=None, replies=(), stt=None, engine=None, raw=False, after=None, escape_after=None,
-                 model_delay=0.0, watcher=None, speed=4.0, hear_delay=0.0):
+    """``escape``: when Escape is pressed: "hear" (the speech model works), "model" (the fast model has the request and
+    would answer a minute later), "typed" (the text is in), another word where a test presses it itself, None: not watched."""
+
+    def __init__(self, audio, ctx=None, replies=(), stt=None, engine=None, raw=False, after=None, escape=None,
+                 watcher=None, speed=4.0):
         self.events, self.threads, self.typed = [], [], []
         self.engine = engine or FakeEngine()
         self.ctx = ctx or FocusContext(app="Code", window="a.md", control="edit")
         self.after = after  # what capture() reads after the model answered (the selection may have changed)
         self.captures = 0
-        r, self.prov = router(*replies, delay=model_delay)
-        self.escape_after = escape_after
-        self.armed_at: list[float] = []
+        r, self.prov = router(*replies, delay=60.0 if escape == "model" else 0.0)
+        self.escape = escape
+        self.watching = None  # what Escape calls while it is watched
+        self.armed: list[bool] = []  # each time Escape began to be watched: had the key been released?
+        answer = self.prov.stream
 
-        def hear(eng, a):  # the speech model, as slow as asked
-            time.sleep(hear_delay)
+        def stream(*a):
+            self.press("model")
+            return answer(*a)
+
+        self.prov.stream = stream
+
+        def hear(eng, a):
+            self.press("hear")
             return final(eng, a)
 
         self.d = Dictation(stt=stt or VibeStt(dictate_stream=False, dictate_learn=False), ptt=FakePtt(audio, speed=speed),
                            emit=self.emit, get_engine=lambda: self.engine, transcribe=hear, router_get=lambda: r,
                            raw=raw, typer=self.type, capture=self.capture, watcher=watcher,
-                           arm_cancel=self.arm if escape_after is not None else None)
+                           arm_cancel=self.arm if escape is not None else None)
 
     def emit(self, ev):
         self.threads.append(threading.current_thread() is threading.main_thread())
@@ -143,6 +163,7 @@ class Rig:
 
     def type(self, text):
         self.typed.append(text)
+        self.press("typed")
         return True
 
     def capture(self):
@@ -150,10 +171,18 @@ class Rig:
         return self.ctx if self.captures == 1 or self.after is None else self.after
 
     def arm(self, callback):
-        self.armed_at.append(time.perf_counter())
-        t = threading.Timer(self.escape_after, callback)  # Escape pressed in another thread (the key hook)
-        t.start()
-        return t.cancel
+        self.armed.append(self.d.ptt.released)
+        self.watching = callback
+
+        def disarm():
+            self.watching = None
+
+        return disarm
+
+    def press(self, when):
+        """Escape, if this is the moment for it; lost when nothing watches it."""
+        if when == self.escape and self.watching:
+            self.watching()
 
     def of(self, kind):
         return [e for e in self.events if e["type"] == kind]
@@ -212,41 +241,58 @@ async def test_no_rewrite_from_the_raw_key_in_a_terminal_or_read_only_field():
 
 
 async def test_escape_cancels_before_anything_is_typed():
-    rig = Rig(SPEECH, replies=["然后告诉我"], model_delay=1.0, escape_after=0.05)
+    rig = Rig(SPEECH, replies=["然后告诉我"], escape="model")
     await rig.d.run()
     assert rig.typed == [] and rig.of("vibe_dictated")[0]["cancelled"]
     ctx = FocusContext(app="Code", control="edit", selected="hello")
-    rig = Rig(SPEECH, ctx=ctx, replies=["Hello!"], model_delay=1.0, escape_after=0.05)
+    rig = Rig(SPEECH, ctx=ctx, replies=["Hello!"], escape="model")
     await rig.d.run()
     assert rig.typed == [] and rig.of("vibe_dictated")[0] == {
         "type": "vibe_dictated", "text": "然后告诉我。", "raw": "然后告诉我。", "ok": False, "cancelled": True, "rewrite": True}
     # Escape that comes after typing changes nothing
-    rig = Rig(SPEECH, replies=["然后告诉我"], escape_after=0.5)
+    rig = Rig(SPEECH, replies=["然后告诉我"], escape="typed")
     await rig.d.run()
-    assert rig.typed == ["然后告诉我"]
+    assert rig.typed == ["然后告诉我"] and rig.of("vibe_dictated")[0]["ok"]
+
+
+async def test_escape_while_the_selection_is_read_again_before_a_rewrite_is_typed_cancels():
+    """The model has answered and the field is read once more (up to 0.8 s); Escape in that time was ignored."""
+    rig = Rig(SPEECH, ctx=FocusContext(app="Code", control="edit", selected="hello"), replies=["Hello!"],
+              escape="read")
+    read = rig.d.capture
+
+    def capture():  # in its own thread, as the key hook is
+        if rig.captures == 1:  # the second reading: pressed before it is done
+            rig.press("read")
+        return read()
+
+    rig.d.capture = capture
+    await rig.d.run()
+    assert rig.captures == 2 and rig.typed == []
+    assert rig.of("vibe_dictated") == [{"type": "vibe_dictated", "text": "然后告诉我。", "raw": "然后告诉我。",
+                                        "ok": False, "cancelled": True, "rewrite": True}]
 
 
 async def test_escape_while_the_speech_model_works_cancels_when_the_text_is_there():
     # Escape 0.5 s after the release, still transcribing, was ignored and the text was typed
-    rig = Rig(SPEECH, replies=["然后告诉我"], hear_delay=0.4, escape_after=0.05)
+    rig = Rig(SPEECH, replies=["然后告诉我"], escape="hear")
     await rig.d.run()
     assert rig.typed == [] and not rig.prov.requests  # no clean-up was even asked for
     assert rig.of("vibe_dictated") == [{"type": "vibe_dictated", "text": "然后告诉我。", "raw": "然后告诉我。",
                                         "ok": False, "cancelled": True}]
-    assert len(rig.armed_at) == 1 and rig.events[-1] == {"type": "vibe_state", "state": "idle"}
+    assert len(rig.armed) == 1 and rig.events[-1] == {"type": "vibe_state", "state": "idle"}
     # verbatim (no clean-up at all) and a rewrite of a selection are cancelled the same way
-    rig = Rig(SPEECH, raw=True, hear_delay=0.4, escape_after=0.05)
+    rig = Rig(SPEECH, raw=True, escape="hear")
     await rig.d.run()
     assert rig.typed == [] and rig.of("vibe_dictated")[0]["cancelled"]
     rig = Rig(SPEECH, ctx=FocusContext(app="Code", control="edit", selected="hello"), replies=["Hello!"],
-              hear_delay=0.4, escape_after=0.05)
+              escape="hear")
     await rig.d.run()
     assert rig.typed == [] and not rig.prov.requests and rig.of("vibe_dictated")[0]["rewrite"] is True
-    # Escape is watched only after the release: an early timer would have fired while the key was held
-    rig = Rig(SPEECH, replies=["然后告诉我"], escape_after=5.0)
-    t0 = time.perf_counter()
+    # Escape is watched only after the release, not while the key is held
+    rig = Rig(SPEECH, replies=["然后告诉我"], escape="never")
     await rig.d.run()
-    assert rig.typed == ["然后告诉我"] and rig.armed_at[0] - t0 >= 0.4  # 1.9 s of audio at 4x speed
+    assert rig.typed == ["然后告诉我"] and rig.armed == [True]
 
 
 async def test_a_too_short_or_discarded_recording_types_nothing():
@@ -290,7 +336,7 @@ def test_partial_transcriber_decodes_finished_phrases_once_and_the_final_reuses_
     assert pt.engine.hits >= 1 and eng.lp_calls - lp_before < 4  # checks done while talking were reused
 
 
-def test_partial_transcriber_uses_a_native_stream_when_the_engine_has_one():
+async def test_partial_transcriber_uses_a_native_stream_when_the_engine_has_one():
     class Stream:
         def __init__(self):
             self.fed = 0
@@ -308,10 +354,9 @@ def test_partial_transcriber_uses_a_native_stream_when_the_engine_has_one():
     posted = []
     pt = PartialTranscriber(lambda: eng, posted.append, hotwords=["AirVibe"], every_s=0.02)
     pt.start()
-    pt.feed(np.zeros(SR, dtype=np.float32))
-    time.sleep(0.2)
-    pt.feed(np.zeros(SR, dtype=np.float32))
-    time.sleep(0.2)
+    for n in (1, 2):
+        pt.feed(np.zeros(SR, dtype=np.float32))
+        await until(lambda n=n: len(posted) >= n)
     pt.stop()
     assert posted == ["1 s", "2 s"] and eng.hot == ["AirVibe"] and eng.decodes == 0
 
@@ -325,7 +370,7 @@ async def test_after_typing_the_field_is_read_again_and_the_correction_is_propos
     ctx = FocusContext(app="Code", control="edit", before="Todo: ", after=" Thanks")
     rig = Rig(_audio([(0.2, 0), (1.5, 0.2), (0.2, 0)]), ctx=ctx, stt=stt, watcher=w)
     await rig.d.run()
-    await asyncio.sleep(0.2)
+    await until(lambda: seen)
     assert rig.typed == ["Check the logs."]
     assert seen and (seen[0]["wrong"], seen[0]["right"], seen[0]["learned"]) == ("logs", "Logz", True)
     assert vocab.corrections() == {"logs": "Logz"}  # it was in what the model heard
@@ -344,7 +389,7 @@ async def test_verbatim_types_what_was_heard_with_corrections_and_still_learns(t
     rig = Rig(_audio([(0.2, 0), (1.5, 0.2), (0.2, 0)]), ctx=ctx, stt=stt, watcher=w, raw=True,
               replies=["polished"])
     await rig.d.run()
-    await asyncio.sleep(0.2)
+    await until(lambda: seen)
     assert rig.typed == ["Check the logs."] and not rig.prov.requests
     assert any(e.get("verbatim") for e in rig.of("vibe_state") if e.get("state") == "transcribing")
     done = rig.of("vibe_dictated")[0]
@@ -400,30 +445,9 @@ async def test_escape_right_after_the_release_is_not_missed_while_the_partial_te
     from airvibe import dictation
 
     monkeypatch.setattr(dictation.PartialTranscriber, "start", lambda self: None)
-    monkeypatch.setattr(dictation.PartialTranscriber, "stop", lambda self: (time.sleep(0.4), 400.0)[1])
-    released = threading.Event()
-
-    class Ptt(FakePtt):
-        def record(self):
-            audio = super().record()
-            released.set()
-            return audio
-
-    watching = []
-
-    def arm(callback):
-        watching.append(callback)
-        return watching.clear
-
-    def press_escape():  # the user's Escape 0.1 s after letting go of the key; lost when nothing watches it
-        released.wait(5)
-        time.sleep(0.1)
-        if watching:
-            watching[0]()
-
     stt = VibeStt(dictate_stream=True, dictate_learn=False)
-    rig = Rig(SPEECH, replies=["然后告诉我"], stt=stt)
-    rig.d.ptt, rig.d.arm_cancel = Ptt(SPEECH), arm
-    threading.Thread(target=press_escape, daemon=True).start()
+    rig = Rig(SPEECH, replies=["然后告诉我"], stt=stt, escape="partial")
+    # pressed while it finishes its last decode; lost when nothing watches it yet
+    monkeypatch.setattr(dictation.PartialTranscriber, "stop", lambda self: (rig.press("partial"), 400.0)[1])
     await rig.d.run()
     assert rig.typed == [] and rig.of("vibe_dictated")[0]["cancelled"]

@@ -2,28 +2,43 @@
 
 [English](README.md) · **简体中文** · [日本語](README.ja.md)
 
-用嘴指挥你的编程 agent。AirVibe 是给 Claude Code、Codex、Antigravity 和 DSH（DeepSeek Harness）用的本地语音层，
-支持 Windows 和 macOS：
+手上的事不用停，也能管着一群 AI 干活。
 
-- **听写进任何窗口。** 按住听写键说话，松开：文字打到光标所在处（编辑器、终端、agent 的输入框）。会先用快速模型整理一遍（去掉口头禅，
-  「三个，不对，四个」变成「四个」）；打开「原样输入」就按听到的原样输入。
-- **语音指挥 agent。** 按住说话键说「跑一下测试」/「2号，修一下登录页」/「新しいセッション、READMEを直して」。AirVibe 自己开 agent
-  会话，在小浮窗上显示每个在做什么，需要时把结果读给你听。
-- **一句话，几个会话一起干。** 不带编号的指令会拆开，分给几个会话同时做，最后汇总给你。
-- **对话模式。** 回复用口语读出来，读完 AirVibe 接着听你回答。
-- **中文、日文、英文，一句话里混着说也行。** 语音识别在你自己的电脑上运行；安装程序根据你的显卡和你说的语言选模型。你改正过的词它会记住。
-- **应用说你的语言**：中文（简体或繁体）、日文或英文。
+派活，看进度，它来问，你回一句。整个过程不用离开正在用的窗口。
+
+![演示：按住说话键一口气说了两件事，两个 agent 分头去做，手上的文章接着写；其中一个来问，回一句「一号，选第三个」，两件都做完了](docs/images/demo-zh-CN.gif)
+
+真实运行的录屏，标着 x4、x8 的地方是快放。[带声音的完整画面](docs/images/demo-zh-CN.mp4)（mp4，0.9 MB）。
+
+- **每个任务做到哪了，看浮窗就行。** 浮窗一直在最前面，一个任务一行：工作中、等你回答、完成还是出错。不用来回切窗口。
+- **按住一个键，说一句话就把活派出去。** 「给备忘录应用加一个删除命令，再把出错的日期测试修好」：两件互不相干的事，会交给两个 agent 同时做，最后汇总给你，也可以读出来。光标和焦点还在你原来的窗口里。
+- **agent 拿不准、要你定的时候，问题会出现在浮窗上。** 回一句「1号，选第三个」，或者用自己的话说，它就接着干。
+
+agent 由 AirVibe 自己启动：Claude Code、Codex、Antigravity 或 DSH（DeepSeek Harness）。支持 Windows，macOS 是预览版。Gemini CLI、Orca、T3 Code 也能用，但有限制（[agent](docs/zh-CN/agents.md)）。
 
 > 状态：早期预览版。个人项目，尽力维护：欢迎提 [issue](https://github.com/VincentBibuba/AirVibe/issues)，回复可能要等一阵。
 
 ![浮窗：状态、原样输入、播报、截图、设置、控制台；下面是指令输入框和说话、常开、对话按钮](docs/images/overlay-zh-CN.png)
 
-**两本说明书。** [给用户](docs/zh-CN/user-guide.md)：浮窗和设置窗口怎么用，不用敲命令。
-[给 agent](AGENT_GUIDE.md)：你的 AI agent 读它，就能帮你检查、调整、修好或改造 AirVibe。
+**现在还做不到的**
+
+- 你自己在终端或编辑器里开的 Claude Code、Codex，浮窗看不到。
+- Claude Code 用 `manual` 权限模式时，被拦下的操作会显示出来，但嘴上说「允许」不管用，要去改权限模式。
+- 用 T3 Code 时，提问和授权要到 T3 Code 里处理。
+- 在 git 仓库里，从第二个任务起，agent 在自己的副本（worktree）里改，改完由你在控制台合并。
+
+## 另外还有
+
+- **听写进任何窗口。** 按住听写键说话，松开：文字打到光标所在处（编辑器、终端、agent 的输入框）。会先用快速模型整理一遍（去掉口头禅，「三个，不对，四个」变成「四个」）；打开「原样输入」就按听到的原样输入。
+- **中文、日文、英文，一句话里混着说也行。** 语音识别在你自己的电脑上运行；安装程序根据你的显卡和你说的语言选模型。你改正过的词它会记住。
+- **对话模式。** 回复用口语读出来，读完 AirVibe 接着听你回答。
+- **应用说你的语言**：中文（简体或繁体）、日文或英文。
+
+**两本说明书。** [给用户](docs/zh-CN/user-guide.md)：浮窗和设置窗口怎么用，不用敲命令。[给 agent](AGENT_GUIDE.md)：你的 AI agent 读它，就能帮你检查、调整、修好或改造 AirVibe。
 
 ## 下载 Windows 版
 
-**[AirVibe-Setup-0.1.0.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.0/AirVibe-Setup-0.1.0.exe)**（115 MB，Windows 10/11 64 位；[全部版本](https://github.com/VincentBibuba/AirVibe/releases)）。免费，不需要管理员权限，也不用先装 Git 或 Node.js。
+**[AirVibe-Setup-0.1.1.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.1/AirVibe-Setup-0.1.1.exe)**（115 MB，Windows 10/11 64 位；[全部版本](https://github.com/VincentBibuba/AirVibe/releases)）。免费，不需要管理员权限，也不用先装 Git 或 Node.js。
 第一次启动会问几个问题，然后下载 Python、语音模型和需要的依赖包（装好约占 0.6 GB）。
 
 **这个文件没有签名**，因为签名证书每年都要花钱。所以 Windows 会提醒：蓝色窗口写着「Windows 已保护你的电脑」，发布者显示为未知。
@@ -34,8 +49,8 @@
 想确认拿到的就是这里发布的文件，在下载文件夹里用 PowerShell 运行下面这行，对比结果：
 
 ```powershell
-Get-FileHash .\AirVibe-Setup-0.1.0.exe
-# SHA-256: bbac1f1b93a0ce44084bb89e91f7638da09434ce55c5703830f306fd379ba5dc
+Get-FileHash .\AirVibe-Setup-0.1.1.exe
+# SHA-256: c27a3991ed6c2246b1eba0392d106dab9c9be2821b641eb7e09a1a4251672c16
 ```
 
 每一页问什么、怎么不弹窗口安装：[安装](docs/zh-CN/setup.md)。
@@ -87,8 +102,8 @@ agent 会按 [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) 做：先看你的电脑，�
 
 语音可能听错；而且默认情况下 agent 自己决定改哪些文件、跑哪些命令（权限模式 `auto`）。agent 干活时看一眼浮窗或控制台，
 在 git 仓库里用 agent，改坏了能退回；说「撤销上一步」能把上一步改的文件还原。只有 Claude Code 用编辑工具改的文件能撤销，agent
-跑命令行改的文件靠语音撤销不了，要用 git 退回（`git diff`、`git restore`）。想每一步都由你批准，就在 设置 › Vibe › 权限模式
-里选 `manual`（只做计划选 `plan`）。
+跑命令行改的文件靠语音撤销不了，要用 git 退回（`git diff`、`git restore`）。想管得紧一点，就在 设置 › Vibe › 权限模式 里选
+`acceptEdits`（能改文件，大多数命令会被拦下）、`manual`（改文件和大多数命令都拦下并告诉你，目前还不能用语音放行）或 `plan`（只做计划）。
 
 ## 按电脑选语音引擎
 
