@@ -38,7 +38,7 @@ agent 由 AirVibe 自己启动：Claude Code、Codex、Antigravity 或 DSH（Dee
 
 ## 下载 Windows 版
 
-**[AirVibe-Setup-0.1.1.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.1/AirVibe-Setup-0.1.1.exe)**（115 MB，Windows 10/11 64 位；[全部版本](https://github.com/VincentBibuba/AirVibe/releases)）。免费，不需要管理员权限，也不用先装 Git 或 Node.js。
+**[AirVibe-Setup-0.1.2.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.2/AirVibe-Setup-0.1.2.exe)**（115 MB，Windows 10/11 64 位；[全部版本](https://github.com/VincentBibuba/AirVibe/releases)）。免费，不需要管理员权限，也不用先装 Git 或 Node.js。
 第一次启动会问几个问题，然后下载 Python、语音模型和需要的依赖包（装好约占 0.6 GB）。
 
 **这个文件没有签名**，因为签名证书每年都要花钱。所以 Windows 会提醒：蓝色窗口写着「Windows 已保护你的电脑」，发布者显示为未知。
@@ -49,8 +49,8 @@ agent 由 AirVibe 自己启动：Claude Code、Codex、Antigravity 或 DSH（Dee
 想确认拿到的就是这里发布的文件，在下载文件夹里用 PowerShell 运行下面这行，对比结果：
 
 ```powershell
-Get-FileHash .\AirVibe-Setup-0.1.1.exe
-# SHA-256: c27a3991ed6c2246b1eba0392d106dab9c9be2821b641eb7e09a1a4251672c16
+Get-FileHash .\AirVibe-Setup-0.1.2.exe
+# SHA-256: 998fec8baad2ffdf600a83a4034cd142a1350a65aca93cfe10f81986fa1fad73
 ```
 
 每一页问什么、怎么不弹窗口安装：[安装](docs/zh-CN/setup.md)。

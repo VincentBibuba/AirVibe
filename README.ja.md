@@ -38,7 +38,7 @@
 
 ## Windows 版のダウンロード
 
-**[AirVibe-Setup-0.1.1.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.1/AirVibe-Setup-0.1.1.exe)**（115 MB、Windows 10/11 64 ビット。[すべてのリリース](https://github.com/VincentBibuba/AirVibe/releases)）。無料で、管理者権限も、Git や
+**[AirVibe-Setup-0.1.2.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.2/AirVibe-Setup-0.1.2.exe)**（115 MB、Windows 10/11 64 ビット。[すべてのリリース](https://github.com/VincentBibuba/AirVibe/releases)）。無料で、管理者権限も、Git や
 Node.js の準備も要りません。初回起動でいくつか質問があり、そのあと Python、音声モデル、必要なパッケージ（ディスク上で約 0.6 GB）をダウンロードします。
 
 **このファイルには署名がありません。** 証明書に毎年お金がかかるためです。そのため Windows が警告を出します。青い画面に
@@ -50,8 +50,8 @@ Windows 11 では、続ける手段がないままブロックされることが
 ここで公開したファイルかどうかは、ダウンロードしたフォルダーの PowerShell で次を実行し、値を比べると確認できます：
 
 ```powershell
-Get-FileHash .\AirVibe-Setup-0.1.1.exe
-# SHA-256: c27a3991ed6c2246b1eba0392d106dab9c9be2821b641eb7e09a1a4251672c16
+Get-FileHash .\AirVibe-Setup-0.1.2.exe
+# SHA-256: 998fec8baad2ffdf600a83a4034cd142a1350a65aca93cfe10f81986fa1fad73
 ```
 
 各画面の内容と、画面を出さないインストール：[インストール](docs/ja/setup.md)。

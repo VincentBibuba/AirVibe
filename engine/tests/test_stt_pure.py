@@ -1,6 +1,10 @@
+from types import SimpleNamespace as NS
+
 import numpy as np
+import pytest
 
 from airvibe.stt.hallucination import is_hallucination
+from airvibe.stt.sherpa import SherpaEngine, without_word_spaces
 from airvibe.stt.vad import FRAME, SR, Chunker, ChunkerConfig
 
 FPS = SR / FRAME
@@ -102,3 +106,23 @@ def test_subtitle_credit_from_a_real_vibe_recording_is_dropped():
 
     assert is_hallucination("Closed Captions by Red Bee Media")  # what silence became on 2026-12-01
     assert not is_hallucination("帮我看一下最近有什么事情要做。")
+
+
+@pytest.mark.parametrize("heard, written", [
+    ("明日 の 作業 は 10 時 から 始め ます。", "明日の作業は10時から始めます。"),
+    ("Claude Code の 設定 を AWS に 移す", "Claude Codeの設定をAWSに移す"),
+    ("The build is green, please merge it.", "The build is green, please merge it."),
+    ("帮我跑一下 pytest 然后看结果", "帮我跑一下 pytest 然后看结果"),
+    ("오늘 회의는 네 시에 시작합니다", "오늘 회의는 네 시에 시작합니다"),
+])
+def test_japanese_from_sense_voice_has_no_spaces_between_words(heard, written):
+    assert without_word_spaces(heard) == written
+
+
+def test_the_engine_gives_japanese_without_those_spaces():
+    engine = SherpaEngine.__new__(SherpaEngine)  # no model file
+    engine.kind = "sense_voice"
+    stream = NS(accept_waveform=lambda rate, audio: None, result=NS(text=" 明日 の 作業 ", lang="<|ja|>"))
+    engine.rec = NS(create_stream=lambda: stream, decode_stream=lambda s: None)
+    heard = engine.transcribe(np.zeros(160, np.float32))
+    assert (heard.text, heard.lang) == ("明日の作業", "ja")

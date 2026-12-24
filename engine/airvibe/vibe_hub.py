@@ -41,7 +41,7 @@ from .orca_voice import OrcaVoice
 from .spoken_number import CJK, DIGITS, ENGLISH, INVALID, MAX, value
 from .t3_driver import NAME as T3CODE
 from .t3_driver import T3Agent, T3Cli
-from .talk import Talk, TalkSettings, parse_announce_command, parse_talk_command, said
+from .talk import URL, Talk, TalkSettings, parse_announce_command, parse_talk_command, said, site_names
 from .undo import hook_settings, last_change, restore
 from .vibe import OVERLAY_DONE_MAX, VibeAgent, VibeSettings, in_git_repo, max_parallel, workdir_notice
 from .waiting import WaitList
@@ -269,14 +269,23 @@ def task_label(text: str, limit: int = 24) -> str:
     return t[:limit] + ("…" if len(t) > limit else "")
 
 
-def without_marks(text: str) -> str:
-    """Markdown's own marks and addresses out of a reply, for one short line; what only looks like a mark stays:
-    ``delete <id>``, ``a > b``, ``f(x)``, ``list[0]``, ``#2``, ``*.py``."""
+_CODE = re.compile(r"(`+)([^`\n]+)\1")
+
+
+def without_marks(text: str, addresses: bool = False) -> str:
+    """Markdown's own marks out of a reply, and its addresses unless they are wanted; what only looks like a mark
+    stays: ``delete <id>``, ``a > b``, ``f(x)``, ``list[0]``, ``#2``, ``*.py``, ``logs/*``, and all of a piece of code."""
     t = re.sub(r"!?\[([^\]\n]*)\]\([^)\s]*\)", r"\1", text or "")  # [text](address)
-    t = re.sub(r"https?://[^\s)>\]]+", " ", t)
+    if not addresses:
+        t = URL.sub(" ", t)
+    code: list[str] = []
+    t = _CODE.sub(lambda m: f"\0{code.append(m[2]) or len(code) - 1}\0", t)  # set aside: a star in it is no mark
     t = re.sub(r"^[ \t]*(?:>[ \t]?|#{1,6}[ \t]+|[*+-][ \t]+)+", "", t, flags=re.MULTILINE)  # a quote, a heading, a list
-    t = re.sub(r"(?<![A-Za-z0-9*])(\*{1,3})(?=[^\s*])([^\n]*?[^\s*])\1(?![A-Za-z0-9*])", r"\2", t)  # **bold**, *slanted*
-    return re.sub(r"[ \t]{2,}", " ", t.replace("`", "")).strip()
+    t = re.sub(r"(?<![A-Za-z0-9*/])(\*{2,3})(?=[^\s*])(?!/\*|/[^\n*]*/\1)([^\n]*?[^\s*])\1(?![A-Za-z0-9*]|(?<=/\*\*)/)", r"\2", t)  # **bold**
+    t = re.sub(r"(?<=/)\*\*([^\s*/][^\n*/]*)(?<!\s)\*\*(?![A-Za-z0-9*/])", r"\1", t)  # "**npm**/**yarn**": the second one
+    t = re.sub(r"(?<![A-Za-z0-9*/])\*(?=[^\s*./])([^\n]*?[^\s*/])\*(?![A-Za-z0-9*])", r"\1", t)  # *slanted*
+    t = re.sub(r"\0(\d+)\0", lambda m: code[int(m[1])], t.replace("`", ""))
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 
 def first_sentence(text: str, limit: int = 80) -> str:
@@ -363,7 +372,8 @@ _DISPATCH = re.compile(rf"<dispatch\s+to\s*=\s*[\"']?#?(\d{{1,3}})[\"']?{_ANSWER
                        re.DOTALL | re.IGNORECASE)
 _DISPATCH_FENCE = re.compile(r"^[ \t]*```[\w-]*[ \t]*\n(\s*<dispatch\s.*?</dispatch\s*>\s*)^[ \t]*```[ \t]*$",
                              re.DOTALL | re.IGNORECASE | re.MULTILINE)  # blocks put in a code fence
-_ANSWER_TO = re.compile(rf"<dispatch\s+to\s*=\s*[\"']?#?(\d{{1,3}})[\"']?{_ANSWERS}\s*>", re.IGNORECASE)
+_ANSWER_TO = re.compile(rf"<dispatch\s+to\s*=\s*[\"']?#?(\d{{1,3}})[\"']?{_ANSWERS}\s*>(.*?)(?:</dispatch\s*>|(?=<dispatch\s+to\s*=))",
+                        re.DOTALL | re.IGNORECASE)
 _DISPATCH_SHOWN = re.compile(rf"<dispatch\s+to\s*=\s*[\"']?#?(\d{{1,3}})[\"']?{_ANSWERS}?\s*>(.*?)(?:</dispatch\s*>|(?=<dispatch\s+to\s*=)|$)",
                              re.DOTALL | re.IGNORECASE)
 _DISPATCH_OPEN = re.compile(r"<(?:d(?:i(?:s(?:p(?:a(?:t(?:c(?:h[^>]*)?)?)?)?)?)?)?)?$", re.IGNORECASE)  # a tag still streaming in
@@ -389,8 +399,8 @@ def parse_ask(text: str) -> tuple[str, list[str]] | None:
     hits = _ASK.findall(text or "")
     if not hits:
         return None
-    # bold that began in one part and ends in another leaves its stars at the edges
-    parts = [re.sub(r"^\*{2,}|\*{2,}$", "", without_marks(p)).strip() for p in hits[-1].split("|")]
+    # bold that began in one part and ends in another leaves its stars at the edges; an address is what is asked about
+    parts = [re.sub(r"^\*{2,}(?!/)|(?<!/)\*{2,}$", "", without_marks(p, addresses=True)).strip() for p in hits[-1].split("|")]
     return (parts[0], [p for p in parts[1:] if p]) if parts[0] else None
 
 
@@ -465,9 +475,10 @@ def parse_dispatch(text: str) -> list[tuple[int, str]]:
     return [(n, body) for (n, _), body in tasks.items()]
 
 
-def answered_sessions(text: str) -> set[int]:
-    """The sessions whose question the orchestrator answers in its reply (``<dispatch to="1" answer>``)."""
-    return {int(n) for n in _ANSWER_TO.findall(text or "")}
+def parse_answers(text: str) -> set[tuple[int, str]]:
+    """The blocks with the user's answer to a session's question (``<dispatch to="1" answer>``): {(session, same_task)}.
+    A session may get a new task in the same reply, before or after its answer."""
+    return {(int(n), same_task(body)) for n, body in _ANSWER_TO.findall(text or "")}
 
 
 def alike(a: str, b: str) -> bool:
@@ -673,7 +684,7 @@ class VibeHub(OrcaVoice):
                 a.last_result = text
         orch = n == ORCH and self.orchestrating
         dispatched: list[tuple[int, str]] = []
-        answers: set[int] = set()  # sessions session 0 passes the user's answer to
+        answers: set[tuple[int, str]] = set()  # the blocks that pass the user's answer to a session
         read = False  # conversation mode reads this reply aloud
         if orch and t == "vibe_text":
             ev = {**ev, "text": show_dispatch(ev["text"], self.lang)}
@@ -683,7 +694,7 @@ class VibeHub(OrcaVoice):
             # blocks from the whole turn: a Stop hook may have asked for a second reply after them
             whole = a.turn_text if a else ""
             whole = whole if final in whole else whole + "\n" + final
-            dispatched, answers = parse_dispatch(whole), answered_sessions(whole)
+            dispatched, answers = parse_dispatch(whole), parse_answers(whole)
             shown = show_dispatch(ev["result"], self.lang)
             named = parse_dispatch(final)
             if unnamed := [d for d in dispatched if d not in named]:  # the final reply leaves them out: add them
@@ -750,10 +761,11 @@ class VibeHub(OrcaVoice):
         if t in ("vibe_state", "vibe_user", "vibe_tool", "vibe_done", "vibe_error"):
             self._board()
         if orch and t == "vibe_done":
-            for k, task in dispatched:
+            # the answers first: a new task may give a session that waits to another agent (_near_limit), and its question with it
+            for k, task in sorted(dispatched, key=lambda d: (d[0], same_task(d[1])) not in answers):
                 if k == ORCH:
                     continue
-                if k in answers and self.status.get(k, {}).get("asking"):
+                if (k, same_task(task)) in answers and self.status.get(k, {}).get("asking"):
                     self._pass_answer(k, task)
                     continue
                 if self._just_failed(k, task):
@@ -822,7 +834,7 @@ class VibeHub(OrcaVoice):
         if not self.waiting.open(f"agent:{n}", "session", str(n), text):  # already listed: shown, not again
             return
         if not quiet:  # quiet: the reply that asks it is being read aloud, which says it already
-            self._speak(text, self.lang, kind=f"ask:{n}")
+            self._speak(site_names(text), self.lang, kind=f"ask:{n}")
             self._chime([f"agent:{n}"])  # "播报" off: a short sound instead, once per burst
         if self._notify:
             self._notify(f"{PRODUCT} · " + text)

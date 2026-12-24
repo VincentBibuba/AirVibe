@@ -49,7 +49,7 @@ is a preview. Gemini CLI, Orca and T3 Code work with limits ([agents](docs/en/ag
 
 ## Download for Windows
 
-**[AirVibe-Setup-0.1.1.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.1/AirVibe-Setup-0.1.1.exe)** (115 MB, Windows 10/11, 64-bit; [all releases](https://github.com/VincentBibuba/AirVibe/releases)). It is free and needs no
+**[AirVibe-Setup-0.1.2.exe](https://github.com/VincentBibuba/AirVibe/releases/download/v0.1.2/AirVibe-Setup-0.1.2.exe)** (115 MB, Windows 10/11, 64-bit; [all releases](https://github.com/VincentBibuba/AirVibe/releases)). It is free and needs no
 administrator rights, Git or Node.js. The first start asks a few questions and downloads Python, the speech model and
 the packages they need (about 0.6 GB on the disk).
 
@@ -62,8 +62,8 @@ Windows 11 PCs), Windows can block the file with no way to continue: install fro
 To check that you have the file published here, run this in PowerShell in the download folder and compare:
 
 ```powershell
-Get-FileHash .\AirVibe-Setup-0.1.1.exe
-# SHA-256: c27a3991ed6c2246b1eba0392d106dab9c9be2821b641eb7e09a1a4251672c16
+Get-FileHash .\AirVibe-Setup-0.1.2.exe
+# SHA-256: 998fec8baad2ffdf600a83a4034cd142a1350a65aca93cfe10f81986fa1fad73
 ```
 
 What the pages ask, and installing without a window: [setup](docs/en/setup.md).

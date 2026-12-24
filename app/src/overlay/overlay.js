@@ -77,6 +77,12 @@
     const hint = I18N.t.has(login) ? I18N.t(login) : I18N.t('overlay.err.login.other');
     return I18N.t(key, { name: ev.agent_name || '', command: ev.command || '', detail: ev.detail || '', hint });
   }
+  // the steps stay on top of a long reply only where they leave it at least three lines
+  const roomForSteps = new ResizeObserver(() => {
+    const feed = $('vFeed'); feed.classList.remove('low');  // measured without it: what it shortens would fit and take it off again
+    feed.classList.toggle('low', feed.scrollHeight > feed.clientHeight + 1 && feed.clientHeight < $('vTools').offsetHeight + 60);
+  });
+  ['vFeed', 'vTools', 'vUser', 'vText'].forEach((id) => roomForSteps.observe($(id)));
   // the line over the reply: what was asked, or what finished sessions reported to session 0 (two lines at most until
   // it is clicked; several reports: one line each)
   function paintUser(line) {

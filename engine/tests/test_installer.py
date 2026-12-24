@@ -1,6 +1,7 @@
 """The installed app: the data folder the Windows installer chose, and the app's engine runtime steps
 (app/src/setup/runtime.js, under node with a fake process runner)."""
 
+import re
 import shutil
 import subprocess
 import sys
@@ -66,3 +67,17 @@ def test_setup_plan_needs_only_the_standard_library():
     assert all(e["model_gb"] > 0 and e["packages_gb"] > 0 for e in plan["engines"])
     assert {k["id"] for k in plan["keys"]} >= {"keyboard", "one"} and plan["keys_recommended"] in {k["id"] for k in plan["keys"]}
     assert plan["reason"] and isinstance(plan["agents"], list)
+
+
+def test_the_uninstall_deletes_its_own_files_by_name_only():
+    """``*.log`` and ``vibe_*.json`` took the user's own files from a data folder that held some."""
+    root = Path(__file__).resolve().parents[2]
+    text = (root / "app" / "build" / "installer.nsh").read_text(encoding="utf-8-sig")
+    macro = text.split("!macro kvDeleteOwn", 1)[1].split("!macroend", 1)[0]
+    deleted = re.findall(r'^\s*(?:Delete|RMDir /r) "\$kvDataDir\\(.+)"', macro, re.MULTILINE)
+    assert "config.toml" in deleted and not [name for name in deleted if re.search(r"[*?]", name)]
+    # ... and none of the logs and vibe files the app writes there is forgotten
+    code = "\n".join(p.read_text(encoding="utf-8") for d, kind in ((root / "engine" / "airvibe", "*.py"), (root / "app" / "src", "*.js"))
+                     for p in d.rglob(kind) if "node_modules" not in p.parts)
+    written = set(re.findall(r"\b(?:vibe_[a-z]+\.(?:json|log(?:\.1)?)|(?:engine|setup)\.log(?:\.1)?)(?![\w.])", code))
+    assert {"vibe_state.json", "vibe_asks.log.1", "engine.log"} <= written and not written - set(deleted)

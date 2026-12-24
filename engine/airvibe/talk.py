@@ -169,7 +169,8 @@ _KANA = re.compile(r"[぀-ヿㇰ-ㇿｦ-ﾟ]")
 _HAN = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
 _LATIN = re.compile(r"[A-Za-z]")
 _FENCE = re.compile(r"^\s*(```|~~~).*?(?:^\s*\1[^\n]*$|\Z)", re.DOTALL | re.MULTILINE)
-_URL = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+# up to a space, a closing mark, or Chinese and Japanese text that follows without a space
+URL = re.compile(r"(?:https?://|www\.)[^\s)>\]`\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]+", re.IGNORECASE)
 _MDLINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _WINPATH = re.compile(r"(?:[A-Za-z]:|\\\\)[\\/][^\s,，。、;；:：)）\]'\"`]*")
 _POSIXPATH = re.compile(r"(?<![\w.])(?:~|\.{1,2})?(?:/[\w.@+-]+){2,}/?|(?<![\w/])[\w.@+-]+(?:/[\w.@+-]+){2,}/?")
@@ -199,6 +200,12 @@ def _short_path(m: re.Match) -> str:
     return last if "." in last.strip(".") and len(last) <= 40 else ""
 
 
+def site_names(text: str) -> str:
+    """Each address as its site ("staging.example.com"): :func:`speakable` leaves addresses out, but in a question one may
+    be what is asked about."""
+    return URL.sub(lambda m: re.match(r"(?:https?://)?(?:www\.)?([^/?#]*)", m[0], re.IGNORECASE)[1], text)
+
+
 def speakable(text: str, max_chars: int = 300, hint: str = "zh") -> str:
     """The reply as it is read aloud: no code blocks, tables, URLs, long paths or Markdown marks; at most
     ``max_chars`` (cut at a sentence end); "details are on screen" when anything was left out."""
@@ -222,7 +229,7 @@ def speakable(text: str, max_chars: int = 300, hint: str = "zh") -> str:
         lines.append(s)
     t = "\n".join(lines)
     t = _MDLINK.sub(r"\1", t)
-    t, n = _URL.subn("", t)
+    t, n = URL.subn("", t)
     omitted |= n > 0
     t = _POINTER.sub("", t)  # "详情见 <URL>" / "see <URL>" without the URL
     t = _INLINE.sub(lambda m: m.group(1) if len(m.group(1)) <= 30 else "", t)

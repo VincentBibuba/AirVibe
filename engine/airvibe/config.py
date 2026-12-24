@@ -175,7 +175,7 @@ class Config:
 
 
 
-STT_REST_AFTER_MIN = (10, 30, 120, 0)  # the settings window's choices; 0 = never (D107)
+STT_REST_AFTER_MIN = (10, 30, 120, 0)  # the settings window's choices; 0 = never
 
 
 def stt_rest_after_s(cfg: Config) -> float:

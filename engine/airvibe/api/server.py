@@ -43,7 +43,7 @@ def ensure_token(data_dir: Path) -> str:
 
 def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI:
     # the app's windows are file:// pages, which Electron lets reach the engine without CORS; no API browser either
-    app = FastAPI(title="AirVibe engine", version="0.1.1", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="AirVibe engine", version="0.1.2", docs_url=None, redoc_url=None, openapi_url=None)
     token = ensure_token(cfg.data_dir)
 
     # a request body that is not JSON, or not UTF-8 (request.json() in any endpoint): the caller's mistake, so 400
@@ -109,7 +109,7 @@ def create_app(cfg: Config, engine_factory=None, router_factory=None) -> FastAPI
         return state["engine"]
 
     def voice_needed() -> bool:
-        """The speech model stays loaded (D107): a talk or dictation key is held. A mic that only waits for somebody
+        """The speech model stays loaded: a talk or dictation key is held. A mic that only waits for somebody
         to speak (always on, or after a reply was read) does not count."""
         ptt, dictate = vstate.get("ptt"), vstate.get("dictate")
         return bool((dictate and dictate.active)

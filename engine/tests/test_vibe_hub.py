@@ -173,9 +173,40 @@ async def test_ten_sessions_and_more_take_commands_by_number(tmp_path, monkeypat
     ("**[ask] Which one? | the first | the second**", ("Which one?", ["the first", "the second"])),
     ("**[ask]** Delete **all** of `*.py`? | *.py only | delete <id>", ("Delete all of *.py?", ["*.py only", "delete <id>"])),
     ("I would [ask] nothing | here", None),
+    # an address and a file pattern are what is asked about
+    ("[ask] 要把 https://staging.example.com/login的回调改成新的吗？ | 改 | 不改",
+     ("要把 https://staging.example.com/login的回调改成新的吗？", ["改", "不改"])),
+    ("[ask] Which registry? | https://registry.npmjs.org | the [mirror](http://10.0.0.2)",
+     ("Which registry?", ["https://registry.npmjs.org", "the mirror"])),
+    ("[ask] 可以删除 `logs/*.log` 和 `tmp/*` 吗？ | 删 | 不删", ("可以删除 logs/*.log 和 tmp/* 吗？", ["删", "不删"])),
+    ("[ask] Delete build/*.map and dist/*? | `**/*.ts` | `src/**`", ("Delete build/*.map and dist/*?", ["**/*.ts", "src/**"])),
+    ("[ask] Delete **build/** and **dist**? | **.env** | **src/**", ("Delete build/ and dist?", [".env", "src/"])),  # a folder in bold
+    ("[ask] Delete **/node_modules and dist/**? | yes | no", ("Delete **/node_modules and dist/**?", ["yes", "no"])),  # two patterns
+    ("[ask] Is **src/**/*.ts** right?", ("Is src/**/*.ts right?", [])),
+    ("[ask] Use **npm**/yarn or **pnpm**/**bun** for this? | **on**/off | no", ("Use npm/yarn or pnpm/bun for this?", ["on/off", "no"])),
+    ("[ask] Merge **main**/dev into **release** now?", ("Merge main/dev into release now?", [])),
+    ("[ask] Delete src/**, test/** and **/tmp/**?", ("Delete src/**, test/** and **/tmp/**?", [])),
 ])
 def test_a_question_is_shown_without_markdown(reply, asked):
     assert parse_ask(reply) == asked
+
+
+@pytest.mark.parametrize("reply, spoken", [
+    ("[ask] webhook 发到 https://a.example.com/x，还是发到 https://b.example.com？ | 第一个 | 第二个",
+     "1号在问：webhook 发到 a.example.com，还是发到 b.example.com？（第一个 / 第二个）。"),
+    ("[ask] Which registry? | https://registry.npmjs.org | the mirror", "1号在问：Which registry?（registry.npmjs.org / the mirror）。"),
+])
+async def test_a_question_about_an_address_is_read_with_its_site(tmp_path, reply, spoken):
+    from airvibe.talk import speakable
+
+    read = []
+    hub = VibeHub(VibeSettings(orchestrator=False, workdir=str(tmp_path)), lambda e: None, lang="zh", exe=FAKE,
+                  speak_fn=lambda text, lang: read.append(speakable(text)))
+    hub.talk.announce = True
+    hub._agent(1).last_result = reply
+    hub._on_event(1, {"type": "vibe_done", "result": reply, "ok": True})
+    assert read[-1] == spoken
+    await hub.close()
 
 
 def test_first_sentence():
@@ -189,6 +220,9 @@ def test_first_sentence():
     ("`a -> b`, `f(x)`, `items[0]`, #2, C# and `2 * 3 * 4` in `*.py` stay.", "a -> b, f(x), items[0], #2, C# and 2 * 3 * 4 in *.py stay."),
     ("> **Done**: see [the notes](docs/notes.md) and https://example.com/x now", "Done: see the notes and now"),
     ("## Result\n- *all* good", "Result\nall good"),
+    ("已部署到 https://a.example.com/x，测试通过。别的没动。", "已部署到 ，测试通过。"),
+    ("**`a.py`** and `**/*.ts` pass.", "a.py and **/*.ts pass."),
+    ("Updated **.env** and **/etc/hosts**.", "Updated .env and /etc/hosts."),
 ])
 def test_the_short_line_loses_only_markdowns_marks(reply, line):
     """The demo of 2026-12-24: the row said "delete <id to notes.py", the reply "delete <id> to notes.py"."""
@@ -680,6 +714,40 @@ async def test_an_answer_that_names_no_session_goes_in_through_session_0(tmp_pat
     # said with the number it keeps the name too; a long one is a new task
     await hub.command("task two, the second one, please")
     assert hub.status[2]["task"] == "Rename the app"
+    await hub.close()
+
+
+@pytest.mark.parametrize("task_first", [True, False])
+async def test_the_answer_reaches_the_question_though_a_new_task_stands_before_it(tmp_path, monkeypatch, task_first):
+    """The task went in as the answer, and the answer waited behind the question as a new task."""
+    from airvibe.vibe import VibeAgent
+
+    sent = []
+
+    async def fake_send(self, text, images=None):
+        self.busy = True
+        sent.append((self is hub.agents.get(1), text))
+        self.emit({"type": "vibe_user", "text": text})
+
+    monkeypatch.setattr(VibeAgent, "send", fake_send)
+    hub = VibeHub(VibeSettings(workdir=str(tmp_path)), lambda e: None, exe=FAKE, lang="zh")
+
+    def ends(n: int, text: str) -> None:
+        hub._agent(n).busy, hub._agent(n).last_result = False, text
+        hub._on_event(n, {"type": "vibe_done", "result": text, "ok": True})
+
+    hub.assign(1, "给设置页加导出")
+    await asyncio.sleep(0.05)
+    ends(1, "[ask] 导出成 CSV 还是 Excel？ | CSV | Excel")
+    await hub.command("README 也写一下，导出用 Excel")
+    order = []
+    monkeypatch.setattr(hub, "assign", lambda n, task, assign=hub.assign: (order.append(hub.status[1].get("asking")), assign(n, task)))
+    blocks = ['<dispatch to="1">写 README，说明导出功能</dispatch>', '<dispatch to="1" answer>用 Excel</dispatch>']
+    ends(0, "\n".join(blocks if task_first else reversed(blocks)))
+    await asyncio.sleep(0.05)
+    assert sent[-1] == (True, "用 Excel")
+    assert hub.queued[1] == ["写 README，说明导出功能"]
+    assert order == [None]  # the question is answered before the task goes in, which may move the session to another agent
     await hub.close()
 
 

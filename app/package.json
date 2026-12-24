@@ -1,6 +1,6 @@
 {
   "name": "airvibe",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "AirVibe desktop app: overlay and tray for the AirVibe engine",
   "main": "src/main.js",

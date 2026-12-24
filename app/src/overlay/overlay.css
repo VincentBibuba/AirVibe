@@ -23,10 +23,10 @@ html, body { margin: 0; background: transparent; color: var(--fg); font-family: 
 /* a thin background (below 60%): a soft shadow keeps the text readable over a bright window behind */
 body.thin #panel { text-shadow: 0 0 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.6); }
 #bar {
-  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px;
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 6px; padding: 6px 8px 6px 12px;
   -webkit-app-region: drag; user-select: none; border-bottom: 1px solid var(--edge);
 }
-#bar button { -webkit-app-region: no-drag; }
+#bar button { -webkit-app-region: no-drag; padding-inline: 8px; }
 .spacer { flex: 1; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: #5b6470; flex: none; }
 .dot.rec { background: #ff4d4f; box-shadow: 0 0 0 3px rgba(255, 77, 79, 0.25); }
@@ -68,11 +68,17 @@ button[aria-pressed="false"] { opacity: 0.6; }
 .vuser.several:not(.open) > div[data-more] { padding-right: 2.5em; }
 .vuser.several:not(.open) > div[data-more]::after { content: attr(data-more); position: absolute; right: 0; top: 0; color: var(--muted); }
 .vuser.open > div { white-space: pre-line; }
-.vfeed { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); }
+.vfeed { display: grid; gap: 5px; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; }
 .vfeed:not(:has(> :not(:empty))) { display: none; }
 .vuser:empty, .vtools:empty, .vtext:empty { display: none; }
 .vtools { display: flex; gap: 6px; flex-wrap: wrap; }
 .vtools span { font-size: calc(11px * var(--text, 1)); font-family: var(--mono); padding: 1px 6px; border-radius: 4px; background: rgba(111, 211, 154, 0.12); color: var(--fact); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a reply longer than the feed is scrolled to its end: what the session does, and that a sentence was not taken as a
+   command, stay on top of it (solid: the reply runs under them) */
+.vtools, .vuser.ignored { position: sticky; top: 0; z-index: 1; padding-block: 2px; background: rgb(14, 17, 22); border-radius: 4px; }
+.vfeed.low > .vtools { position: static; }  /* they would cover all of the reply (overlay.js) */
+.vfeed.low > .vuser.ignored { -webkit-line-clamp: 1; }
+.vuser.ignored { z-index: 2; opacity: 1; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .vtext { font-size: calc(13px * var(--text, 1)); line-height: 1.5; overflow-wrap: anywhere; }
 .vform { display: flex; gap: 6px; }
 .vform input { flex: 1; min-width: 0; font: inherit; font-size: calc(13px * var(--text, 1)); color: var(--fg); background: rgba(255,255,255,0.06); border: 1px solid var(--edge); border-radius: 6px; padding: 4px 8px; }

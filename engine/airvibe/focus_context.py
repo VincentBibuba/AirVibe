@@ -20,8 +20,9 @@ UIA_TEXT_PATTERN = 10014
 UIA_VALUE_PATTERN = 10002
 START, END = 0, 1  # TextPatternRangeEndpoint
 CHARACTER = 0  # TextUnit
-EM_GETSEL, SMTO_ABORTIFHUNG = 0xB0, 0x0002
+EM_GETSEL, WM_GETTEXT, SMTO_ABORTIFHUNG = 0xB0, 0x000D, 0x0002
 SELECTED_MAX = 8000  # a longer selection is not read whole, so it is never rewritten (airvibe.rewrite)
+EDIT_MAX = 1_000_000  # a classic field gives its text from the start only: a selection beyond this is not read
 
 
 @dataclass
@@ -32,7 +33,7 @@ class FocusContext:
     before: str = ""  # text just before the cursor
     after: str = ""  # text just after it
     selected: str = ""  # selected text, if any
-    selected_cut: bool = False  # the selection was longer than SELECTED_MAX and ``selected`` is only its start
+    selected_cut: bool = False  # ``selected`` is not the whole selection: longer than SELECTED_MAX, or not to be read
     read_only: bool | None = None  # the field says it is read-only (None: it does not say)
 
     def as_dict(self) -> dict:
@@ -100,6 +101,19 @@ def _edit_selection(hwnd: int | None, cls: str) -> tuple[int, int] | None:
     return (start.value, end.value) if ok else None
 
 
+def _edit_text(hwnd: int, units: int) -> bytes:
+    """The first ``units`` UTF-16 units of a classic edit field, as UTF-16: what EM_GETSEL counts in. UI Automation's
+    value will not do, it stops after 4096 characters. Empty when the field does not answer."""
+    import ctypes
+    from ctypes import wintypes as w
+
+    buf = ctypes.create_string_buffer(2 * (units + 1))
+    got = ctypes.c_size_t()
+    ok = ctypes.windll.user32.SendMessageTimeoutW(w.HWND(hwnd), WM_GETTEXT, w.WPARAM(units + 1), buf, SMTO_ABORTIFHUNG, 300,
+                                                  ctypes.byref(got))
+    return buf.raw[:2 * got.value] if ok else b""
+
+
 def _uia_text(ctx: FocusContext, max_before: int, max_after: int) -> None:
     uia, el = _focused()
     if not el:
@@ -138,10 +152,15 @@ def _uia_text(ctx: FocusContext, max_before: int, max_after: int) -> None:
             ctx.before = value[-max_before:]
             return
         start, end = sel
-        ctx.selected_cut = end - start > SELECTED_MAX
-        ctx.selected = value[start:min(end, start + SELECTED_MAX)].strip("\r\n")
-        ctx.before = value[max(0, start - max_before):start]
-        ctx.after = value[end:end + max_after]
+        raw = _edit_text(el.CurrentNativeWindowHandle, end + max_after) if end <= EDIT_MAX else b""
+
+        def part(a: int, b: int) -> str:
+            return raw[2 * a:2 * b].decode("utf-16-le", "ignore")  # half an emoji at an edge is left out
+
+        ctx.selected_cut = end - start > SELECTED_MAX or len(raw) < 2 * end
+        ctx.selected = part(start, min(end, start + SELECTED_MAX)).strip("\r\n")
+        ctx.before = part(max(0, start - max_before), start)
+        ctx.after = part(end, end + max_after)
 
 
 def capture(max_before: int = 600, max_after: int = 200, timeout_s: float = 0.8) -> FocusContext:

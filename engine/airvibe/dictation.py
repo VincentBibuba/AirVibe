@@ -170,7 +170,7 @@ class Dictation:
         disarm = self._arm_escape(loop)
         try:
             spoke = not self.ptt.discarded and audio.size >= 16000 * MIN_AUDIO_S
-            if spoke:  # said at the release: the partial text may wait for a model that is being loaded (D107)
+            if spoke:  # said at the release: the partial text may wait for a model that is being loaded
                 self.emit({"type": "vibe_state", "state": "transcribing", "dictate": True,
                            **({"verbatim": True} if self.raw else {})})
             wait_ms = await asyncio.to_thread(partial.stop) if partial else 0.0

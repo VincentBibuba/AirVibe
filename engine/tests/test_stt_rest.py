@@ -1,4 +1,4 @@
-"""The speech model is let go when nobody speaks and is back for the next word (airvibe.stt.lazy, D107)."""
+"""The speech model is let go when nobody speaks and is back for the next word (airvibe.stt.lazy)."""
 
 import threading
 import time

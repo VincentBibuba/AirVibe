@@ -3,6 +3,7 @@
 // Run by tests/test_overlay_board.py (skipped when node is missing); alone: node tests/js/overlay_board.test.cjs
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { DONE_MAX, doneMax, limitFinished, makeLimit, parseReports } = require(path.join(__dirname, '..', '..', '..', 'app', 'src', 'overlay', 'board.js'));
 
@@ -90,6 +91,13 @@ assert.deepEqual(parseReports(one), [{ n: 2, ok: true, text: 'Fixed.\n\nTwo test
 assert.deepEqual(parseReports(`${one}\n\n[report from #12] (failed) task: Add a page\nresult: `),
   [{ n: 2, ok: true, text: 'Fixed.\n\nTwo tests pass.' }, { n: 12, ok: false, text: 'Add a page' }]);
 assert.deepEqual(parseReports('[report from #3] something else'), [{ n: 3, ok: true, text: 'something else' }]);
+// what the engine tells session 0 to do about it is not for the user (the sentence as vibe_hub.py has it)
+const hub = fs.readFileSync(path.join(__dirname, '..', '..', 'airvibe', 'vibe_hub.py'), 'utf8');
+const order = /body \+= "\\n(The agent could not run[^"]+)"/.exec(hub)[1];
+assert.deepEqual(parseReports(`[report from #4] (failed) task: Add a page\nresult: Codex is signed out.\nRun codex login.\n${order}`),
+  [{ n: 4, ok: false, text: 'Codex is signed out.\nRun codex login.' }]);
+assert.deepEqual(parseReports(`[report from #4] (failed) task: Add a page\nresult: \n${order}\n\n${one}`),
+  [{ n: 4, ok: false, text: 'Add a page' }, { n: 2, ok: true, text: 'Fixed.\n\nTwo tests pass.' }]);
 for (const text of ['Fix the test', '› [report from #2] (done)', '', undefined]) assert.equal(parseReports(text), null);
 
 console.log('overlay board: ok');

@@ -23,7 +23,7 @@
 画面ごとにオプションがあるので、スクリプトや AI エージェントは画面を出さずにインストールできます：
 
 ```powershell
-AirVibe-Setup-0.1.1.exe /S /SETUP /ENGINE=auto /LANGS=zh,en /AGENT=claude /DATADIR="D:\AirVibe"
+AirVibe-Setup-0.1.2.exe /S /SETUP /ENGINE=auto /LANGS=zh,en /AGENT=claude /DATADIR="D:\AirVibe"
 ```
 
 | オプション | 内容 |

@@ -10,6 +10,15 @@ import numpy as np
 from .base import SAMPLE_RATE, SttResult
 
 _SENSEVOICE_LANG = re.compile(r"<\|(zh|en|ja|ko|yue|nospeech)\|>")
+_KANA = re.compile(r"[\u3040-\u30ff]")
+_JA = r"[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]"
+_JA_SPACE = re.compile(rf"(?<={_JA})\s+|\s+(?={_JA})")
+
+
+def without_word_spaces(text: str) -> str:
+    """SenseVoice writes Japanese with punctuation in words ("明日 の 作業 は 10 時 から"); nobody types it like that.
+    Spaces between Latin words stay, and so does every text without kana."""
+    return _JA_SPACE.sub("", text) if _KANA.search(text) else text
 
 
 def _find(d: Path, *patterns: str) -> str:
@@ -56,6 +65,8 @@ class SherpaEngine:
         self.rec.decode_stream(stream)
         r = stream.result
         text = r.text.strip()
+        if self.kind == "sense_voice":
+            text = without_word_spaces(text)
         lang = ""
         raw_lang = getattr(r, "lang", "") or ""
         m = _SENSEVOICE_LANG.search(raw_lang)

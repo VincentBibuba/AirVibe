@@ -5,7 +5,7 @@ once in a thread and warms the model up; anything that transcribes before it is 
 audio is already being recorded.
 
 A loaded model keeps gigabytes of memory. After ``rest_after()`` seconds without a use (and while ``busy()`` says
-no) it is let go; the next :meth:`start`, :meth:`get` or transcription loads it again (D107).
+no) it is let go; the next :meth:`start`, :meth:`get` or transcription loads it again.
 """
 
 from __future__ import annotations

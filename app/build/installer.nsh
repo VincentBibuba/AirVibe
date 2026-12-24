@@ -657,7 +657,8 @@ Var kvForeign
 !macroend
 
 ; what AirVibe makes in its data folder (the setup, the engine, the app), then the folder itself if that left it
-; empty: a file or folder of the user's stays (an older installer took over a folder that already held files)
+; empty: a file or folder of the user's stays (an older installer took over a folder that already held files). Every
+; file by its name, never by a pattern: "*.log" and "vibe_*.json" took the user's own server.log and vibe_plan.json
 !macro kvDeleteOwn
   RMDir /r "$kvDataDir\runtime"
   RMDir /r "$kvDataDir\python"
@@ -677,10 +678,14 @@ Var kvForeign
   Delete "$kvDataDir\engine-advice-shown"
   Delete "$kvDataDir\install-result.json"
   Delete "$kvDataDir\.write-test"
-  Delete "$kvDataDir\vibe_*.json"
+  Delete "$kvDataDir\vibe_sessions.json"
+  Delete "$kvDataDir\vibe_state.json"
   Delete "$kvDataDir\dictation_log.jsonl"
-  Delete "$kvDataDir\*.log"
-  Delete "$kvDataDir\*.log.1"
+  Delete "$kvDataDir\engine.log"
+  Delete "$kvDataDir\engine.log.1"
+  Delete "$kvDataDir\setup.log"
+  Delete "$kvDataDir\vibe_asks.log"
+  Delete "$kvDataDir\vibe_asks.log.1"
   Delete "$kvDataDir\${KV_MARK}"
   RMDir "$kvDataDir"
   ${If} ${FileExists} "$kvDataDir\*.*"

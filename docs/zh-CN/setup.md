@@ -20,7 +20,7 @@
 每个页面都有对应的参数，脚本或 AI agent 可以不弹窗口地安装：
 
 ```powershell
-AirVibe-Setup-0.1.1.exe /S /SETUP /ENGINE=auto /LANGS=zh,en /AGENT=claude /DATADIR="D:\AirVibe"
+AirVibe-Setup-0.1.2.exe /S /SETUP /ENGINE=auto /LANGS=zh,en /AGENT=claude /DATADIR="D:\AirVibe"
 ```
 
 | 参数 | 作用 |
